@@ -911,12 +911,19 @@ const cargarBoletaAngelaParaEditor = async () => {
   landingView.classList.add('hidden');
   loadingView.classList.remove('hidden');
   try {
-    let estudianteSupabase = await obtenerEstudiantePagosBackend({ cedula: '36704008' });
-    if (!estudianteSupabase) {
-      estudianteSupabase = await obtenerEstudiantePagosBackend({ cedula: 'V-36704008' });
+    const response = await window.apiFetch(
+      `${API_STUDENTS}?attendancePercentageEditor=angela${parametrosAsistenciaEscolar()}`,
+      { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } },
+    );
+    const estudiantes = await response.json().catch(() => []);
+    if (!response.ok) {
+      throw new Error(estudiantes.error || 'No se pudo buscar la boleta de Angela.');
     }
-    if (!estudianteSupabase?.id || !esAngelaCamilaAbreu(estudianteSupabase)) {
-      throw new Error('No se encontró la boleta de Angela Camila Abreu Veloz.');
+    const estudianteSupabase = Array.isArray(estudiantes)
+      ? estudiantes.find(esAngelaCamilaAbreu)
+      : null;
+    if (!estudianteSupabase?.id) {
+      throw new Error('El servidor no devolvió la boleta de Angela Camila Abreu Veloz.');
     }
 
     let registroLegado = {};

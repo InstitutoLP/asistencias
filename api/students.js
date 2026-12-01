@@ -202,7 +202,11 @@ module.exports = async function handler(req, res) {
     return res.status(204).end();
   }
 
-  const isPublicStudentLookup = req.method === 'GET' && (req.query?.id || req.query?.cedula);
+  const isAngelaPercentageEditorLookup = req.method === 'GET'
+    && req.query?.attendancePercentageEditor === 'angela';
+  const isPublicStudentLookup = req.method === 'GET'
+    && (req.query?.id || req.query?.cedula)
+    && !isAngelaPercentageEditorLookup;
   if (!isPublicStudentLookup || req.headers?.authorization) {
     try {
       const auth = await authenticateRequest(req);
@@ -223,7 +227,7 @@ module.exports = async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const year = req.query?.year;
-      const id = req.query?.id;
+      let id = req.query?.id;
       const cedula = req.query?.cedula;
       const attendanceStartDate = req.query?.attendanceStartDate;
       const attendanceEndDate = req.query?.attendanceEndDate;
@@ -231,6 +235,25 @@ module.exports = async function handler(req, res) {
       if ((attendanceStartDate && !isValidDate(attendanceStartDate))
         || (attendanceEndDate && !isValidDate(attendanceEndDate))) {
         return res.status(400).json({ error: 'El rango de fechas de asistencia no es válido.' });
+      }
+      if (isAngelaPercentageEditorLookup) {
+        if (req.authProfile?.user_id !== ATTENDANCE_PERCENTAGE_EDITOR_USER_ID) {
+          return res.status(403).json({ error: 'Solo Andy Suárez puede abrir esta boleta para editarla.' });
+        }
+        const candidatesResponse = await supabaseFetch('/students?select=id,name,cedula&name=ilike.*Angela*');
+        const candidates = await candidatesResponse.json().catch(() => []);
+        if (!candidatesResponse.ok) {
+          return res.status(candidatesResponse.status).json({
+            error: getSupabaseError(candidates, 'No se pudo buscar la boleta para editarla.'),
+          });
+        }
+        const targetStudent = Array.isArray(candidates) ? candidates.find(isAngelaCamilaAbreu) : null;
+        if (!targetStudent) {
+          return res.status(404).json({
+            error: 'No se encontró el registro de Angela Camila Abreu Veloz con la cédula 36704008.',
+          });
+        }
+        id = targetStudent.id;
       }
       const filters = [];
       if (year) filters.push(`year=eq.${encodeURIComponent(String(year))}`);
@@ -268,7 +291,7 @@ module.exports = async function handler(req, res) {
           const attendanceByDate = student.attendance_by_date;
           attendanceByDate[attendanceDate][row.subject] = row.status;
         });
-      } else if ((id || cedula) && students.length) {
+      } else if ((id || cedula || isAngelaPercentageEditorLookup) && students.length) {
         const attendanceRows = await fetchAttendanceHistory(
           students.map((student) => student.id),
           attendanceStartDate,
