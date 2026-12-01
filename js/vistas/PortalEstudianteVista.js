@@ -849,6 +849,7 @@ document.getElementById('loginEstudianteForm').addEventListener('submit', async 
 });
 
 const cargarEstudianteDesdeUrl = async () => {
+  if (new URLSearchParams(window.location.search).get('editarPorcentajesAngela') === '1') return;
   const id = obtenerIdEstudianteDeUrl();
   if (!id) return;
 
@@ -895,7 +896,57 @@ const cargarEstudianteDesdeUrl = async () => {
   }
 };
 
+const cargarBoletaAngelaParaEditor = async () => {
+  if (new URLSearchParams(window.location.search).get('editarPorcentajesAngela') !== '1') return;
+
+  const landingView = document.getElementById('landingView');
+  const loadingView = document.getElementById('portalLoading');
+  const errorMessage = document.getElementById('errorMensaje');
+  if (!puedeEditarPorcentajeAsistencia()) {
+    errorMessage.textContent = 'Inicia sesión como Andy Suárez en el sistema de asistencia y vuelve a entrar desde el botón de edición.';
+    errorMessage.style.display = 'block';
+    return;
+  }
+
+  landingView.classList.add('hidden');
+  loadingView.classList.remove('hidden');
+  try {
+    let estudianteSupabase = await obtenerEstudiantePagosBackend({ cedula: '36704008' });
+    if (!estudianteSupabase) {
+      estudianteSupabase = await obtenerEstudiantePagosBackend({ cedula: 'V-36704008' });
+    }
+    if (!estudianteSupabase?.id || !esAngelaCamilaAbreu(estudianteSupabase)) {
+      throw new Error('No se encontró la boleta de Angela Camila Abreu Veloz.');
+    }
+
+    let registroLegado = {};
+    if (!tieneNotasDelModulo(estudianteSupabase)) {
+      const notasLegadas = await obtenerNotasDeSheets();
+      registroLegado = notasLegadas?.find((registro) => coincideConEstudiante(registro, estudianteSupabase)) || {};
+    }
+    const nombreKey = obtenerClaveEstudiante(registroLegado, 'nombre');
+    datosEstudianteActual = {
+      ...registroLegado,
+      ...estudianteSupabase,
+      Nombre: estudianteSupabase.name || registroLegado[nombreKey] || '',
+    };
+    actualizarUrlEstudiante(estudianteSupabase.id);
+    boletaAutorizadaActual = true;
+    mostrarDashboard();
+    await renderizarReciboEstudiante();
+    mostrarDocumento('boleta');
+  } catch (error) {
+    console.error('No se pudo abrir la boleta de Angela para editarla:', error);
+    loadingView.classList.add('hidden');
+    landingView.classList.remove('hidden');
+    landingView.style.display = '';
+    errorMessage.textContent = error.message || 'No se pudo abrir la boleta para editarla.';
+    errorMessage.style.display = 'block';
+  }
+};
+
 cargarEstudianteDesdeUrl();
+cargarBoletaAngelaParaEditor();
 
 const mostrarDashboard = () => {
   const nombre = datosEstudianteActual?.Nombre || '';

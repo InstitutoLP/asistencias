@@ -107,6 +107,10 @@ const getAllowedYears = () => {
 const canManageStudents = () => Boolean(currentUser?.esAdmin || currentUser?.puedeAgregarEstudiantes);
 const canViewStudentPersonalData = () => Boolean(currentUser?.esAdmin || currentUser?.puedeVerDatosPersonales);
 const canManageBoletas = () => Boolean(currentUser?.esAdmin || currentUser?.puedeGestionarBoletas);
+const canEditAngelaAttendancePercentages = () => {
+  const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
+  return name.includes('andy') && name.includes('suarez');
+};
 const canLoadStudentGrades = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
   const isRestrictedTeacher = name.includes('nestor')
@@ -162,6 +166,7 @@ const syncStudentManagementControls = () => {
   const gradesBtn = document.getElementById('btnCargarNotas');
   const materialBtn = document.getElementById('btnGestionMaterial');
   const certifiedGradesBtn = document.getElementById('btnNotasCertificadas');
+  const editAngelaBoletaBtn = document.getElementById('btnEditarBoletaAngela');
 
   if (mainBtn) mainBtn.style.display = canManageStudents() ? 'inline-block' : 'none';
   if (sendDailyEmailsBtn) sendDailyEmailsBtn.style.display = canSendDailyEmails() ? 'inline-block' : 'none';
@@ -170,6 +175,7 @@ const syncStudentManagementControls = () => {
   if (gradesBtn) gradesBtn.style.display = canLoadStudentGrades() ? 'inline-block' : 'none';
   if (materialBtn) materialBtn.classList.toggle('hidden', !canManageAcademicMaterial());
   if (certifiedGradesBtn) certifiedGradesBtn.classList.toggle('hidden', !canViewCertifiedGrades());
+  if (editAngelaBoletaBtn) editAngelaBoletaBtn.classList.toggle('hidden', !canEditAngelaAttendancePercentages());
   
   if (btnAdminNestor) {
     const esProfNestor = currentUser && (currentUser.name.includes("Néstor") || currentUser.name.includes("Nestor"));
@@ -1872,6 +1878,14 @@ let miGrafica = null;
 
 const abrirReportes = () => {
   window.location.href = 'reportes.html';
+};
+
+const abrirBoletaAngela = () => {
+  if (!canEditAngelaAttendancePercentages()) {
+    showToast('Este acceso está disponible únicamente para Andy Suárez.');
+    return;
+  }
+  window.location.href = 'portal-estudiantes.html?editarPorcentajesAngela=1';
 };
 
 const abrirNotas = () => {
