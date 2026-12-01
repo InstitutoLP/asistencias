@@ -1,6 +1,6 @@
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/rest\/v1\/?$/, '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_KEY;
-const { authenticateRequest } = require('../auth-service');
+const { authenticateRequest, canEditAttendancePercentages } = require('../auth-service');
 const academicMaterialsHandler = require('../academic-material-service');
 
 const sanitizeText = (val, maxLen = 150) => {
@@ -359,7 +359,7 @@ module.exports = async function handler(req, res) {
       }
       const hasPercentageOverrides = Object.prototype.hasOwnProperty.call(body || {}, 'attendancePercentageOverrides');
       if (hasPercentageOverrides) {
-        if (!req.authProfile?.is_admin && !req.authProfile?.can_manage_report_cards) {
+        if (!canEditAttendancePercentages(req.authProfile)) {
           return res.status(403).json({ error: 'No tienes permiso para editar los porcentajes de asistencia.' });
         }
         const studentResponse = await supabaseFetch(

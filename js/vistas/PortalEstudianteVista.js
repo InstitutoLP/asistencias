@@ -34,6 +34,7 @@ let modoEdicionPorcentajesAsistencia = false;
 let edicionRegistroAsistenciaActual = null;
 let elementoAntesDelModalAsistencia = null;
 const CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES = '36704008';
+const USUARIO_EDITOR_PORCENTAJES = '14965485';
 const CLAVE_PORCENTAJES_ESTUDIANTE = '__student__';
 
 const SHEET_SUBJECT_NAMES = {
@@ -247,7 +248,11 @@ const obtenerUsuarioAutorizadoParaEditarPorcentajes = () => {
   try {
     const user = JSON.parse(sessionStorage.getItem('activeUser') || 'null');
     const session = window.getSupabaseAuthSession?.();
-    return session?.access_token && (user?.esAdmin || user?.puedeGestionarBoletas) ? user : null;
+    const isSpecialEditor = normalizarCedula(user?.username) === USUARIO_EDITOR_PORCENTAJES;
+    return session?.access_token
+      && (user?.esAdmin || user?.puedeGestionarBoletas || isSpecialEditor)
+      ? user
+      : null;
   } catch (error) {
     console.error('No se pudo consultar la sesión para editar porcentajes:', error);
     return null;

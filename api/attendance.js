@@ -1,6 +1,6 @@
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/rest\/v1\/?$/, '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_KEY;
-const { authenticateRequest } = require('../auth-service');
+const { authenticateRequest, canEditAttendancePercentages } = require('../auth-service');
 
 const parseBody = async (req) => {
   if (req.body && typeof req.body === 'object') return req.body;
@@ -62,7 +62,7 @@ const updateStudentAttendanceRecords = async (req, res) => {
   if (!id || !Array.isArray(records) || !records.length || records.length > 500) {
     return res.status(400).json({ error: 'Indica el estudiante y los registros que deseas actualizar.' });
   }
-  if (!req.authProfile?.is_admin && !req.authProfile?.can_manage_report_cards) {
+  if (!canEditAttendancePercentages(req.authProfile)) {
     return res.status(403).json({ error: 'No tienes permiso para editar las asistencias de esta boleta.' });
   }
 

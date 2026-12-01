@@ -92,6 +92,12 @@ const toClientProfile = (profile) => ({
   puedeGestionarPendientes: profile.can_manage_pending_subjects === true,
 });
 
+const canEditAttendancePercentages = (profile) => Boolean(
+  profile?.is_admin
+  || profile?.can_manage_report_cards
+  || String(profile?.login_username || '').replace(/\D/g, '') === '14965485',
+);
+
 const sendError = (res, status, message) => res.status(status).json({ error: message });
 
 const handleLogin = async (req, res) => {
@@ -271,4 +277,5 @@ module.exports = {
   handleRefresh,
   requireTeacherSession,
   toClientProfile,
+  canEditAttendancePercentages,
 };

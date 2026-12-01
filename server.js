@@ -13,6 +13,7 @@ const {
   handleLogout,
   handleRefresh,
   requireTeacherSession,
+  canEditAttendancePercentages,
 } = require('./auth-service');
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -151,10 +152,31 @@ const normalizeStudentRecord = (row = {}, fallbackYear = 1) => {
     BoletaVisible: row.BoletaVisible || row.boleta_visible || 'NO',
     attendance: row.attendance || row.attendance_json || {},
     attendanceByDate: row.attendance_by_date || row.attendanceByDate || {},
+    attendancePercentageOverrides: row.attendance_percentage_overrides || row.attendancePercentageOverrides || {},
   };
 };
 
 const hasGrades = (grades) => grades && typeof grades === 'object' && Object.keys(grades).length > 0;
+
+const normalizeAttendancePercentageOverrides = (overrides) => {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return null;
+  const entries = Object.entries(overrides);
+  if (entries.length > 50) return null;
+  const normalized = {};
+  const validPeriods = new Set(['1er', '2do', '3er', 'total']);
+  for (const [subjectId, values] of entries) {
+    if (subjectId !== '__student__' && !/^[a-z0-9_-]{1,80}$/i.test(subjectId)) return null;
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
+    const periodEntries = Object.entries(values);
+    if (periodEntries.some(([period]) => !validPeriods.has(period))) return null;
+    normalized[subjectId] = {};
+    for (const [period, value] of periodEntries) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) return null;
+      normalized[subjectId][period] = Math.round(value * 10) / 10;
+    }
+  }
+  return normalized;
+};
 
 const normalizePendingSubjects = (pendingSubjects, expectedRevisionCount = null) => {
   if (!Array.isArray(pendingSubjects)) return null;
@@ -696,7 +718,7 @@ app.post('/api/students', async (req, res) => {
 app.patch('/api/students', async (req, res) => {
   const {
     id, name, cedula, email, phone, year, BoletaVisible, payments, paymentStatus, paidAmount, grades, pendingSubjects,
-    matterPendingSubjects,
+    matterPendingSubjects, attendancePercentageOverrides,
   } = req.body || {};
   if (!id) {
     return res.status(400).json({ error: 'Falta id del estudiante.' });
@@ -713,6 +735,16 @@ app.patch('/api/students', async (req, res) => {
   if (matterPendingSubjects !== undefined && !normalizedMatterPendingSubjects) {
     return res.status(400).json({ error: 'Las materias pendientes o sus notas M1, M2, M3 y M4 no son válidas.' });
   }
+  const hasPercentageOverrides = Object.prototype.hasOwnProperty.call(req.body || {}, 'attendancePercentageOverrides');
+  if (hasPercentageOverrides && !canEditAttendancePercentages(req.authProfile)) {
+    return res.status(403).json({ error: 'No tienes permiso para editar los porcentajes de asistencia.' });
+  }
+  const normalizedPercentageOverrides = hasPercentageOverrides
+    ? normalizeAttendancePercentageOverrides(attendancePercentageOverrides)
+    : undefined;
+  if (hasPercentageOverrides && !normalizedPercentageOverrides) {
+    return res.status(400).json({ error: 'Los porcentajes deben ser valores entre 0 y 100, organizados por materia y lapso.' });
+  }
 
   try {
     let previousStudent = null;
@@ -721,6 +753,10 @@ app.patch('/api/students', async (req, res) => {
       previousStudent = found[0] || null;
     } else {
       previousStudent = loadAttendanceData().students[id] || null;
+    }
+    if (hasPercentageOverrides
+      && String(previousStudent?.cedula || '').replace(/\D/g, '') !== '36704008') {
+      return res.status(403).json({ error: 'La edición manual solo está habilitada para la estudiante autorizada.' });
     }
     const changes = {
       name: name !== undefined ? sanitizeText(name, 120) : undefined,
@@ -731,6 +767,9 @@ app.patch('/api/students', async (req, res) => {
       BoletaVisible,
       payments,
       ...(hasGrades(grades) ? { grades } : {}),
+      ...(normalizedPercentageOverrides === undefined
+        ? {}
+        : { attendance_percentage_overrides: normalizedPercentageOverrides }),
       pending_subjects: normalizedPendingSubjects,
       matter_pending_subjects: normalizedMatterPendingSubjects,
       payment_status: paymentStatus,
@@ -779,6 +818,9 @@ app.patch('/api/students', async (req, res) => {
     if (normalizedMatterPendingSubjects !== undefined) student.matterPendingSubjects = normalizedMatterPendingSubjects;
     if (paymentStatus !== undefined) student.paymentStatus = paymentStatus;
     if (paidAmount !== undefined) student.paidAmount = paidAmount;
+    if (normalizedPercentageOverrides !== undefined) {
+      student.attendancePercentageOverrides = normalizedPercentageOverrides;
+    }
     data.students[id] = student;
     saveAttendanceData(data);
     await saveAuditLog({
