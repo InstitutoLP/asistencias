@@ -29,6 +29,9 @@ let datosEstudianteActual = null;
 let chartsInstancias = {};
 let boletaAutorizadaActual = false;
 let materialesEstudianteYear = null;
+let modoEdicionPorcentajesAsistencia = false;
+const CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES = '36704008';
+const CLAVE_PORCENTAJES_ESTUDIANTE = '__student__';
 
 const SHEET_SUBJECT_NAMES = {
   castellano: ['Castellano'],
@@ -208,6 +211,63 @@ const formatearPorcentajeInasistencia = ({ absences, classes }) => (
   classes ? `${Number(((absences / classes) * 100).toFixed(1))}%` : '-'
 );
 
+const obtenerPorcentajesAsistenciaOverride = (estudiante) => (
+  estudiante?.attendance_percentage_overrides
+  || estudiante?.attendancePercentageOverrides
+  || {}
+);
+
+const obtenerPorcentajeAsistenciaOverride = (estudiante, subjectId, period) => {
+  const value = obtenerPorcentajesAsistenciaOverride(estudiante)?.[subjectId]?.[period];
+  return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+};
+
+const formatearPorcentajeManual = (value) => `${Number(value.toFixed(1))}%`;
+
+const obtenerUsuarioAutorizadoParaEditarPorcentajes = () => {
+  try {
+    const user = JSON.parse(sessionStorage.getItem('activeUser') || 'null');
+    const session = window.getSupabaseAuthSession?.();
+    return session?.access_token && (user?.esAdmin || user?.puedeGestionarBoletas) ? user : null;
+  } catch (error) {
+    console.error('No se pudo consultar la sesión para editar porcentajes:', error);
+    return null;
+  }
+};
+
+const puedeEditarPorcentajesAsistencia = (estudiante) => {
+  const cedulaKey = obtenerClaveEstudiante(estudiante, 'cedula');
+  const nombre = normalizarTexto(estudiante?.Nombre || estudiante?.name);
+  const nombreTieneIdentidadObjetivo = ['angela', 'camila', 'abreu', 'veloz']
+    .every((parte) => nombre.split(/\s+/).includes(parte));
+  return normalizarCedula(estudiante?.[cedulaKey] || estudiante?.cedula)
+    === CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES
+    && nombreTieneIdentidadObjetivo
+    && Boolean(obtenerUsuarioAutorizadoParaEditarPorcentajes());
+};
+
+const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, calculado) => {
+  const cell = row.tagName === 'TD' ? row : row.insertCell();
+  const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
+  if (modoEdicionPorcentajesAsistencia && puedeEditarPorcentajesAsistencia(estudiante)) {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.max = '100';
+    input.step = '0.1';
+    input.className = 'attendance-percentage-input';
+    input.dataset.attendancePercentage = 'true';
+    input.dataset.subjectId = subjectId;
+    input.dataset.period = period;
+    input.value = override === null ? '' : String(override);
+    input.placeholder = calculado === '-' ? '-' : calculado.replace('%', '');
+    input.setAttribute('aria-label', `Porcentaje de inasistencia ${subjectId} ${period}`);
+    cell.replaceChildren(input);
+    return;
+  }
+  cell.textContent = override === null ? calculado : formatearPorcentajeManual(override);
+};
+
 const crearFilaMateria = (
   estudiante,
   subjectId,
@@ -229,15 +289,25 @@ const crearFilaMateria = (
   });
   const inasistencias = inasistenciasPorMateria[subjectId];
   ['1er', '2do', '3er'].forEach((period) => {
-    row.insertCell().textContent = formatearPorcentajeInasistencia(
-      inasistencias?.[period] || { absences: 0, classes: 0 },
+    agregarCeldaPorcentajeAsistencia(
+      row,
+      estudiante,
+      subjectId,
+      period,
+      formatearPorcentajeInasistencia(inasistencias?.[period] || { absences: 0, classes: 0 }),
     );
   });
   const totalInasistencias = ['1er', '2do', '3er'].reduce((total, period) => ({
     absences: total.absences + (inasistencias?.[period]?.absences || 0),
     classes: total.classes + (inasistencias?.[period]?.classes || 0),
   }), { absences: 0, classes: 0 });
-  row.insertCell().textContent = formatearPorcentajeInasistencia(totalInasistencias);
+  agregarCeldaPorcentajeAsistencia(
+    row,
+    estudiante,
+    subjectId,
+    'total',
+    formatearPorcentajeInasistencia(totalInasistencias),
+  );
   const pendingSubject = pendingSubjectsById.get(subjectId);
   if (includeReviewCells) {
     for (let index = 0; index < 3; index += 1) {
@@ -292,13 +362,41 @@ const renderizarBoletaEstudiante = (estudiante) => {
   actualizarTexto('promFinal', obtenerPromedio(estudiante, materiasPlan, 'Final'));
 
   ['1er', '2do', '3er'].forEach((period) => {
-    actualizarTexto(`inas${period}`, formatearPorcentajeInasistencia(inasistencias.totals[period]));
+    const cell = document.getElementById(`inas${period}`);
+    if (cell) {
+      agregarCeldaPorcentajeAsistencia(
+        cell,
+        estudiante,
+        CLAVE_PORCENTAJES_ESTUDIANTE,
+        period,
+        formatearPorcentajeInasistencia(inasistencias.totals[period]),
+      );
+    }
   });
   const totalInasistencias = Object.values(inasistencias.totals).reduce((total, period) => ({
     absences: total.absences + period.absences,
     classes: total.classes + period.classes,
   }), { absences: 0, classes: 0 });
-  actualizarTexto('inasTotal', formatearPorcentajeInasistencia(totalInasistencias));
+  const totalCell = document.getElementById('inasTotal');
+  if (totalCell) {
+    agregarCeldaPorcentajeAsistencia(
+      totalCell,
+      estudiante,
+      CLAVE_PORCENTAJES_ESTUDIANTE,
+      'total',
+      formatearPorcentajeInasistencia(totalInasistencias),
+    );
+  }
+
+  const canEdit = puedeEditarPorcentajesAsistencia(estudiante);
+  const controls = document.getElementById('attendancePercentageControls');
+  const editButton = document.getElementById('editAttendancePercentages');
+  const saveButton = document.getElementById('saveAttendancePercentages');
+  const cancelButton = document.getElementById('cancelAttendancePercentageEdit');
+  if (controls) controls.style.display = canEdit ? 'flex' : 'none';
+  if (editButton) editButton.style.display = modoEdicionPorcentajesAsistencia ? 'none' : '';
+  if (saveButton) saveButton.style.display = modoEdicionPorcentajesAsistencia ? '' : 'none';
+  if (cancelButton) cancelButton.style.display = modoEdicionPorcentajesAsistencia ? '' : 'none';
 
   const pendientesBody = document.getElementById('tablaPendientesBody');
   if (pendientesBody) {
@@ -328,6 +426,72 @@ const renderizarBoletaEstudiante = (estudiante) => {
   const materiasGrafico = materias.map((id) => [id, window.REPORT_SUBJECT_DISPLAY[id]?.code || id]);
   renderizarGraficos(materiasGrafico, estudiante, estudiante, estudiante);
 };
+
+const mostrarEstadoPorcentajesAsistencia = (message, isError = false) => {
+  const status = document.getElementById('attendancePercentageStatus');
+  if (!status) return;
+  status.textContent = message;
+  status.style.display = message ? 'block' : 'none';
+  status.style.color = isError ? '#ff7d7d' : '#ffffff';
+};
+
+document.getElementById('editAttendancePercentages').addEventListener('click', () => {
+  if (!puedeEditarPorcentajesAsistencia(datosEstudianteActual)) return;
+  modoEdicionPorcentajesAsistencia = true;
+  mostrarEstadoPorcentajesAsistencia('Deja vacío un campo para usar el porcentaje calculado.');
+  renderizarBoletaEstudiante(datosEstudianteActual);
+});
+
+document.getElementById('cancelAttendancePercentageEdit').addEventListener('click', () => {
+  modoEdicionPorcentajesAsistencia = false;
+  mostrarEstadoPorcentajesAsistencia('');
+  renderizarBoletaEstudiante(datosEstudianteActual);
+});
+
+document.getElementById('saveAttendancePercentages').addEventListener('click', async (event) => {
+  if (!puedeEditarPorcentajesAsistencia(datosEstudianteActual)) return;
+  const button = event.currentTarget;
+  const overrides = {};
+  const inputs = [...document.querySelectorAll('[data-attendance-percentage="true"]')];
+  for (const input of inputs) {
+    const value = input.value.trim();
+    if (!value) continue;
+    const percentage = Number(value);
+    if (!input.validity.valid || !Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
+      input.focus();
+      mostrarEstadoPorcentajesAsistencia('Cada porcentaje debe ser un número entre 0 y 100.', true);
+      return;
+    }
+    const { subjectId, period } = input.dataset;
+    overrides[subjectId] = overrides[subjectId] || {};
+    overrides[subjectId][period] = percentage;
+  }
+
+  button.disabled = true;
+  try {
+    const user = obtenerUsuarioAutorizadoParaEditarPorcentajes();
+    const response = await window.apiFetch(API_STUDENTS, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: datosEstudianteActual.id,
+        attendancePercentageOverrides: overrides,
+        actorName: user?.name || '',
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `Error ${response.status}`);
+    datosEstudianteActual.attendance_percentage_overrides = result.attendance_percentage_overrides || overrides;
+    modoEdicionPorcentajesAsistencia = false;
+    renderizarBoletaEstudiante(datosEstudianteActual);
+    mostrarEstadoPorcentajesAsistencia('Los porcentajes de asistencia se guardaron correctamente.');
+  } catch (error) {
+    console.error('No se pudieron guardar los porcentajes de asistencia:', error);
+    mostrarEstadoPorcentajesAsistencia(error.message || 'No se pudieron guardar los porcentajes.', true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datosTercerLapso) => {
   if (typeof Chart === 'undefined') return;
@@ -383,6 +547,10 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
 
 window.descargarBoletaPDF = async () => {
   if (!datosEstudianteActual) return;
+  if (modoEdicionPorcentajesAsistencia) {
+    window.alert('Guarda o cancela la edición de los porcentajes antes de descargar la boleta.');
+    return;
+  }
 
   const boton = document.getElementById('btnDescargarBoleta');
   const textoOriginal = boton?.textContent;
@@ -891,6 +1059,7 @@ const renderizarReciboEstudiante = async () => {
 window.cerrarSesion = () => {
   datosEstudianteActual = null;
   boletaAutorizadaActual = false;
+  modoEdicionPorcentajesAsistencia = false;
   const mainView = document.getElementById('mainView');
   const landingView = document.getElementById('landingView');
   const loginForm = document.getElementById('loginEstudianteForm');

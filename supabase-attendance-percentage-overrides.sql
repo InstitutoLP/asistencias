@@ -1,0 +1,4 @@
+alter table public.students
+add column if not exists attendance_percentage_overrides jsonb not null default '{}'::jsonb;
+
+notify pgrst, 'reload schema';

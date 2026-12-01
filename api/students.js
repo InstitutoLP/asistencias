@@ -35,6 +35,27 @@ const safeNumber = (value, fallback = 0) => {
 };
 
 const hasGrades = (grades) => grades && typeof grades === 'object' && Object.keys(grades).length > 0;
+const normalizeCedula = (cedula) => String(cedula || '').replace(/\D/g, '');
+
+const normalizeAttendancePercentageOverrides = (overrides) => {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return null;
+  const entries = Object.entries(overrides);
+  if (entries.length > 50) return null;
+  const normalized = {};
+  const validPeriods = new Set(['1er', '2do', '3er', 'total']);
+  for (const [subjectId, values] of entries) {
+    if (subjectId !== '__student__' && !/^[a-z0-9_-]{1,80}$/i.test(subjectId)) return null;
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
+    const periodEntries = Object.entries(values);
+    if (periodEntries.some(([period]) => !validPeriods.has(period))) return null;
+    normalized[subjectId] = {};
+    for (const [period, value] of periodEntries) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) return null;
+      normalized[subjectId][period] = Math.round(value * 10) / 10;
+    }
+  }
+  return normalized;
+};
 
 const normalizePendingSubjects = (pendingSubjects, expectedRevisionCount = null) => {
   if (!Array.isArray(pendingSubjects)) return null;
@@ -85,6 +106,9 @@ const getSupabaseError = (data, fallback) => {
   }
   if (/pending_subjects.*(schema cache|column)|column.*pending_subjects/i.test(message)) {
     return 'Supabase aún no tiene la columna pending_subjects. Ejecuta supabase-pending-subjects.sql en el editor SQL de Supabase para habilitar las materias pendientes.';
+  }
+  if (/attendance_percentage_overrides.*(schema cache|column)|column.*attendance_percentage_overrides/i.test(message)) {
+    return 'Supabase aún no tiene la columna attendance_percentage_overrides. Ejecuta supabase-attendance-percentage-overrides.sql en el editor SQL de Supabase para habilitar el guardado de porcentajes de asistencia.';
   }
   return message;
 };
@@ -315,7 +339,7 @@ module.exports = async function handler(req, res) {
       const body = await parseBody(req);
       const {
         id, name, cedula, email, phone, year, BoletaVisible, paymentStatus, paidAmount, payments, grades, attendance,
-        attendanceByDate, pendingSubjects, matterPendingSubjects,
+        attendanceByDate, pendingSubjects, matterPendingSubjects, attendancePercentageOverrides,
       } = body || {};
 
       if (!id) {
@@ -333,6 +357,32 @@ module.exports = async function handler(req, res) {
       if (matterPendingSubjects !== undefined && !normalizedMatterPendingSubjects) {
         return res.status(400).json({ error: 'Las materias pendientes o sus notas M1, M2, M3 y M4 no son válidas.' });
       }
+      const hasPercentageOverrides = Object.prototype.hasOwnProperty.call(body || {}, 'attendancePercentageOverrides');
+      if (hasPercentageOverrides) {
+        if (!req.authProfile?.is_admin && !req.authProfile?.can_manage_report_cards) {
+          return res.status(403).json({ error: 'No tienes permiso para editar los porcentajes de asistencia.' });
+        }
+        const studentResponse = await supabaseFetch(
+          `/students?id=eq.${encodeURIComponent(String(id))}&select=id,cedula`,
+        );
+        const studentData = await studentResponse.json().catch(() => []);
+        if (!studentResponse.ok) {
+          return res.status(studentResponse.status).json({
+            error: studentData.message || studentData.error || 'No se pudo verificar el estudiante.',
+          });
+        }
+        const targetStudent = Array.isArray(studentData) ? studentData[0] : null;
+        if (!targetStudent) return res.status(404).json({ error: 'Estudiante no encontrado en Supabase.' });
+        if (normalizeCedula(targetStudent.cedula) !== '36704008') {
+          return res.status(403).json({ error: 'La edición manual solo está habilitada para la estudiante autorizada.' });
+        }
+      }
+      const normalizedPercentageOverrides = hasPercentageOverrides
+        ? normalizeAttendancePercentageOverrides(attendancePercentageOverrides)
+        : undefined;
+      if (hasPercentageOverrides && !normalizedPercentageOverrides) {
+        return res.status(400).json({ error: 'Los porcentajes deben ser valores entre 0 y 100, organizados por materia y lapso.' });
+      }
 
       const changes = {};
       if (name !== undefined) changes.name = name;
@@ -347,6 +397,9 @@ module.exports = async function handler(req, res) {
       if (hasGrades(grades)) changes.grades = grades;
       if (normalizedPendingSubjects !== undefined) changes.pending_subjects = normalizedPendingSubjects;
       if (normalizedMatterPendingSubjects !== undefined) changes.matter_pending_subjects = normalizedMatterPendingSubjects;
+      if (normalizedPercentageOverrides !== undefined) {
+        changes.attendance_percentage_overrides = normalizedPercentageOverrides;
+      }
       if (attendance !== undefined) changes.attendance = attendance;
       if (attendanceByDate !== undefined) changes.attendance_by_date = attendanceByDate;
       if (body?.status !== undefined) changes.status = body.status;
