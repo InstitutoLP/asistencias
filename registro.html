@@ -380,7 +380,6 @@
     <div class="main-actions">
       <button id="btnVerReportes" class="secondary" onclick="abrirReportes()">📊 Ver Reportes</button>
       <button id="btnCargarNotas" class="secondary" onclick="abrirNotas()">📝 Cargar notas</button>
-      <button id="btnEditarBoletaAngela" class="secondary hidden" type="button" onclick="abrirBoletaAngela()">✏️ Editar boleta de Angela</button>
       <button id="btnGestionMaterial" class="secondary hidden" type="button" onclick="window.location.href = 'gestion-material.html'">📚 Subir Material Académico</button>
       <button id="btnNotasCertificadas" class="secondary hidden" type="button" onclick="window.location.href = 'notas-certificadas.html'">📄 Notas Certificadas</button>
       <button id="btnModuloAdminNestor" class="primary hidden" style="background: linear-gradient(135deg, #0ea5e9, #0284c7);" onclick="abrirAdminNestor()">⚙️ Módulo Administrativo</button>
@@ -576,14 +575,6 @@
       </div>
     </div>
   </div>
-
-  <dialog id="angelaBoletaEditorDialog" aria-labelledby="angelaBoletaEditorTitle" style="width: 96vw; max-width: 1200px; height: 94vh; max-height: 900px; padding: 0; border: 0; border-radius: 12px; overflow: hidden;">
-    <div style="height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: #f1f5f9;">
-      <h2 id="angelaBoletaEditorTitle" style="margin: 0; font-size: 18px;">Editar porcentajes de asistencia: Angela</h2>
-      <button type="button" class="secondary" onclick="cerrarBoletaAngela()">Cerrar</button>
-    </div>
-    <iframe id="angelaBoletaEditorFrame" title="Boleta de Angela Camila Abreu Veloz" src="about:blank" style="display: block; width: 100%; height: calc(100% - 54px); border: 0;"></iframe>
-  </dialog>
 
   <script src="js/config/app-config.js" defer></script>
   <script src="js/config/external-libraries.js" defer></script>
