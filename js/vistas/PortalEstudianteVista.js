@@ -35,6 +35,7 @@ let edicionRegistroAsistenciaActual = null;
 let elementoAntesDelModalAsistencia = null;
 const CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES = '36704008';
 const USUARIO_EDITOR_PORCENTAJES = '14965485';
+const NOMBRE_EDITOR_PORCENTAJES = ['andy', 'suarez'];
 const CLAVE_PORCENTAJES_ESTUDIANTE = '__student__';
 
 const SHEET_SUBJECT_NAMES = {
@@ -249,8 +250,10 @@ const obtenerUsuarioAutorizadoParaEditarPorcentajes = () => {
     const user = JSON.parse(sessionStorage.getItem('activeUser') || 'null');
     const session = window.getSupabaseAuthSession?.();
     const isSpecialEditor = normalizarCedula(user?.username) === USUARIO_EDITOR_PORCENTAJES;
+    const identity = normalizarTexto(`${user?.name || ''} ${user?.username || ''}`).split(/\s+/);
+    const isAndySuarez = NOMBRE_EDITOR_PORCENTAJES.every((part) => identity.includes(part));
     return session?.access_token
-      && (user?.esAdmin || user?.puedeGestionarBoletas || isSpecialEditor)
+      && (user?.esAdmin || user?.puedeGestionarBoletas || isSpecialEditor || isAndySuarez)
       ? user
       : null;
   } catch (error) {

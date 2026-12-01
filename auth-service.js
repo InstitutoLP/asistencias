@@ -95,7 +95,15 @@ const toClientProfile = (profile) => ({
 const canEditAttendancePercentages = (profile) => Boolean(
   profile?.is_admin
   || profile?.can_manage_report_cards
-  || String(profile?.login_username || '').replace(/\D/g, '') === '14965485',
+  || String(profile?.login_username || '').replace(/\D/g, '') === '14965485'
+  || (() => {
+    const identity = `${profile?.display_name || ''} ${profile?.login_username || ''}`
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .split(/\s+/);
+    return identity.includes('andy') && identity.includes('suarez');
+  })(),
 );
 
 const sendError = (res, status, message) => res.status(status).json({ error: message });
