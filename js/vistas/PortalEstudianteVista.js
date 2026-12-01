@@ -256,22 +256,15 @@ const obtenerUsuarioAutorizadoParaEditarPorcentajes = () => {
 
 const puedeEditarPorcentajesAsistencia = (estudiante) => {
   const cedulaKey = obtenerClaveEstudiante(estudiante, 'cedula');
-  const nombre = normalizarTexto(estudiante?.Nombre || estudiante?.name);
-  const nombreTieneIdentidadObjetivo = ['angela', 'camila', 'abreu', 'veloz']
-    .every((parte) => nombre.split(/\s+/).includes(parte));
   return normalizarCedula(estudiante?.[cedulaKey] || estudiante?.cedula)
     === CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES
-    && nombreTieneIdentidadObjetivo
     && Boolean(obtenerUsuarioAutorizadoParaEditarPorcentajes());
 };
 
 const esEstudianteConAsistenciaEditable = (estudiante) => {
   const cedulaKey = obtenerClaveEstudiante(estudiante, 'cedula');
-  const nombre = normalizarTexto(estudiante?.Nombre || estudiante?.name);
   return normalizarCedula(estudiante?.[cedulaKey] || estudiante?.cedula)
-    === CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES
-    && ['angela', 'camila', 'abreu', 'veloz']
-      .every((parte) => nombre.split(/\s+/).includes(parte));
+    === CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES;
 };
 
 const obtenerMensajeAccesoEdicionAsistencia = () => {
@@ -301,8 +294,7 @@ const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, ca
     return;
   }
   const porcentaje = override === null ? calculado : formatearPorcentajeManual(override);
-  const registros = period === 'total' ? [] : obtenerRegistrosAsistenciaPorPeriodo(estudiante, subjectId, period);
-  if (porcentaje !== '-' && registros.length && puedeEditarPorcentajesAsistencia(estudiante)) {
+  if (period !== 'total' && esEstudianteConAsistenciaEditable(estudiante)) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'attendance-record-edit';
@@ -505,12 +497,20 @@ const cerrarEditorRegistrosAsistencia = () => {
 };
 
 const abrirEditorRegistrosAsistencia = (button) => {
-  if (!puedeEditarPorcentajesAsistencia(datosEstudianteActual)) return;
+  if (!puedeEditarPorcentajesAsistencia(datosEstudianteActual)) {
+    mostrarEstadoPorcentajesAsistencia(obtenerMensajeAccesoEdicionAsistencia(), true);
+    return;
+  }
   const { attendanceSubject: subjectId, attendancePeriod: period } = button.dataset;
   const records = obtenerRegistrosAsistenciaPorPeriodo(datosEstudianteActual, subjectId, period);
-  if (!records.length) return;
-
   const subjectLabel = window.REPORT_SUBJECT_DISPLAY[subjectId]?.label || subjectId;
+  if (!records.length) {
+    mostrarEstadoPorcentajesAsistencia(
+      `No hay asistencias originales por fecha de ${subjectLabel} en el ${period} lapso para editar.`,
+      true,
+    );
+    return;
+  }
   const title = document.getElementById('attendanceRecordTitle');
   const list = document.getElementById('attendanceRecordList');
   const modal = document.getElementById('attendanceRecordModal');
@@ -985,7 +985,7 @@ document.getElementById('loginEstudianteForm').addEventListener('submit', async 
     boletaAutorizadaActual = await verificarAutorizacionBoleta(datosEstudianteActual);
     mostrarDashboard();
     await renderizarReciboEstudiante();
-    mostrarDocumento(boletaAutorizadaActual ? 'boleta' : 'recibo');
+    mostrarDocumento(boletaAutorizadaActual || puedeEditarPorcentajesAsistencia(datosEstudianteActual) ? 'boleta' : 'recibo');
   } catch (error) {
     console.error('No se pudo cargar el portal del estudiante:', error);
     msjError.textContent = '❌ No se pudieron cargar los datos del estudiante.';
@@ -1035,7 +1035,7 @@ const cargarEstudianteDesdeUrl = async () => {
     boletaAutorizadaActual = await verificarAutorizacionBoleta(datosEstudianteActual);
     mostrarDashboard();
     await renderizarReciboEstudiante();
-    mostrarDocumento(boletaAutorizadaActual ? 'boleta' : 'recibo');
+    mostrarDocumento(boletaAutorizadaActual || puedeEditarPorcentajesAsistencia(datosEstudianteActual) ? 'boleta' : 'recibo');
   } catch (error) {
     console.error('No se pudo cargar el estudiante desde el enlace:', error);
     mostrarError('❌ No se pudieron cargar los datos del estudiante.');
@@ -1115,7 +1115,8 @@ const mostrarDocumento = (documento) => {
   if (documento === 'recibo' && datosEstudianteActual) {
     renderizarReciboEstudiante();
   }
-  const mostrarBoleta = documento === 'boleta' && boletaAutorizadaActual;
+  const puedeVerBoleta = boletaAutorizadaActual || puedeEditarPorcentajesAsistencia(datosEstudianteActual);
+  const mostrarBoleta = documento === 'boleta' && puedeVerBoleta;
   const mostrarMaterial = documento === 'material';
   const mostrarRecibo = !mostrarBoleta && !mostrarMaterial;
   const boletaPanel = document.getElementById('boletaPanel');
@@ -1131,7 +1132,7 @@ const mostrarDocumento = (documento) => {
   if (materialPanel) materialPanel.classList.toggle('hidden', !mostrarMaterial);
   if (tabBoleta) {
     tabBoleta.classList.toggle('active', mostrarBoleta);
-    tabBoleta.style.display = boletaAutorizadaActual ? '' : 'none';
+    tabBoleta.style.display = puedeVerBoleta ? '' : 'none';
     tabBoleta.setAttribute('aria-selected', String(mostrarBoleta));
   }
   if (tabRecibo) {
@@ -1142,7 +1143,7 @@ const mostrarDocumento = (documento) => {
     tabMaterial.classList.toggle('active', mostrarMaterial);
     tabMaterial.setAttribute('aria-selected', String(mostrarMaterial));
   }
-  if (boletaBloqueada) boletaBloqueada.style.display = boletaAutorizadaActual ? 'none' : 'block';
+  if (boletaBloqueada) boletaBloqueada.style.display = puedeVerBoleta ? 'none' : 'block';
   if (mostrarMaterial) cargarMaterialesEstudiante();
 };
 window.mostrarDocumento = mostrarDocumento;

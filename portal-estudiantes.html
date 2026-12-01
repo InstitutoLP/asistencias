@@ -461,6 +461,10 @@
       margin-bottom: 10px;
     }
 
+    #attendancePercentageAccessMessage {
+      color: #ffffff !important;
+    }
+
     .row-promedio td, .row-seccion-header td {
       background-color: #e0e0e0;
       font-family: Calibri, sans-serif;
@@ -839,6 +843,9 @@
       <button id="tabRecibo" class="document-tab" onclick="mostrarDocumento('recibo')" role="tab">Recibo de pago</button>
       <button id="tabMaterial" class="document-tab" onclick="mostrarDocumento('material')" role="tab">Material Académico</button>
     </div>
+    <p id="attendancePercentageAccessMessage" role="status" style="display: none; color: #ffffff; text-align: center; margin-bottom: 12px;">
+      Para editar las asistencias, abre este portal en la misma pestaña donde iniciaste sesión con una cuenta autorizada para gestionar boletas.
+    </p>
 
     <!-- DOCUMENTO BOLETÍN IMPRESO -->
     <div id="boletaPanel" class="document-panel">
@@ -851,9 +858,6 @@
         <button id="cancelAttendancePercentageEdit" type="button" style="display: none;">Cancelar</button>
       </div>
       <p id="attendancePercentageStatus" role="status" aria-live="polite" style="display: none;"></p>
-      <p id="attendancePercentageAccessMessage" role="status" style="display: none; color: #ffffff; text-align: center; margin-bottom: 12px;">
-        Para editar las asistencias, abre este portal en la misma pestaña donde iniciaste sesión con una cuenta autorizada para gestionar boletas.
-      </p>
       <div class="boletin-paper">
       
       <!-- ENCABEZADO OFICIAL -->
