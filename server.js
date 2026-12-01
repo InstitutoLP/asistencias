@@ -546,7 +546,11 @@ app.use([
   '/api/send-daily-emails',
   '/api/send-whatsapp',
   '/api/send-email',
-], requireTeacherSession);
+], (req, res, next) => {
+  if (req.baseUrl === '/api/attendance' && req.method === 'PATCH') return next();
+  return requireTeacherSession(req, res, next);
+});
+app.patch('/api/attendance', require('./api/attendance'));
 app.get('/api/audit-logs', requireTeacherSession, async (req, res) => {
   if (IS_SUPABASE_CONFIGURED) {
     try {

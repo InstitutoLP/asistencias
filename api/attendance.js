@@ -50,6 +50,186 @@ const saveAuditLog = async ({ actorName, action, entityType, entityId, studentNa
 
 const isValidDate = (date) => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date);
 
+const isValidAttendanceDate = (date) => {
+  if (!isValidDate(date)) return false;
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+};
+
+const updateStudentAttendanceRecords = async (req, res) => {
+  const body = await parseBody(req);
+  const { id, records, actorName } = body || {};
+  if (!id || !Array.isArray(records) || !records.length || records.length > 500) {
+    return res.status(400).json({ error: 'Indica el estudiante y los registros que deseas actualizar.' });
+  }
+  if (!req.authProfile?.is_admin && !req.authProfile?.can_manage_report_cards) {
+    return res.status(403).json({ error: 'No tienes permiso para editar las asistencias de esta boleta.' });
+  }
+
+  const periods = new Set(['1er', '2do', '3er']);
+  const recordKeys = new Set();
+  const normalizedRecords = [];
+  for (const record of records) {
+    if (!record || !isValidAttendanceDate(record.date)
+      || typeof record.subject !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(record.subject)
+      || !periods.has(record.period)
+      || !['asistente', 'inasistente'].includes(record.status)) {
+      return res.status(400).json({ error: 'Uno o más registros de asistencia no son válidos.' });
+    }
+    const key = `${record.date}|${record.subject}`;
+    if (recordKeys.has(key)) return res.status(400).json({ error: 'No se pueden repetir registros de asistencia.' });
+    recordKeys.add(key);
+    normalizedRecords.push({
+      date: record.date,
+      subject: record.subject,
+      period: record.period,
+      status: record.status,
+    });
+  }
+
+  const studentResponse = await supabaseFetch(
+    `/students?id=eq.${encodeURIComponent(String(id))}&select=*`,
+  );
+  const students = await studentResponse.json().catch(() => []);
+  if (!studentResponse.ok) {
+    throw new Error(students.message || students.error || 'No se pudo verificar la estudiante.');
+  }
+  const student = Array.isArray(students) ? students[0] : null;
+  if (!student) return res.status(404).json({ error: 'Estudiante no encontrado en Supabase.' });
+  if (String(student.cedula || '').replace(/\D/g, '') !== '36704008') {
+    return res.status(403).json({ error: 'La edición de asistencias solo está habilitada para la estudiante autorizada.' });
+  }
+
+  const dates = [...new Set(normalizedRecords.map((record) => record.date))];
+  const attendanceResponse = await supabaseFetch(
+    `/attendances?student_id=eq.${encodeURIComponent(String(id))}&date=in.(${dates.map(encodeURIComponent).join(',')})&select=id,date,subject,status,subject_label`,
+  );
+  const attendanceRows = await attendanceResponse.json().catch(() => []);
+  if (!attendanceResponse.ok) {
+    throw new Error(attendanceRows.message || attendanceRows.error || 'No se pudieron consultar las asistencias originales.');
+  }
+  if (!Array.isArray(attendanceRows)) {
+    throw new Error('Supabase devolvió registros de asistencia inválidos.');
+  }
+
+  const rowsByKey = new Map(attendanceRows.map((row) => [`${row.date}|${row.subject}`, row]));
+  const edits = normalizedRecords.map((record) => ({
+    ...record,
+    original: rowsByKey.get(`${record.date}|${record.subject}`),
+  }));
+  if (edits.some((record) => !record.original)) {
+    return res.status(404).json({ error: 'No se encontró uno de los registros originales. Recarga la boleta.' });
+  }
+
+  const editorName = String(req.authProfile?.display_name || actorName || 'Personal autorizado').trim();
+  const updatedRecords = [];
+  for (const record of edits) {
+    if (record.original.status === record.status) continue;
+    const updateResponse = await supabaseFetch(
+      `/attendances?id=eq.${encodeURIComponent(String(record.original.id))}`,
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          status: record.status,
+          marked_at: new Date().toISOString(),
+          marked_by: editorName,
+        }),
+      },
+    );
+    const updated = await updateResponse.json().catch(() => []);
+    if (!updateResponse.ok) {
+      return res.status(502).json({
+        error: `No se pudieron guardar todas las asistencias. Se actualizaron ${updatedRecords.length}; recarga la boleta para verificar.`,
+        updatedRecords,
+      });
+    }
+    updatedRecords.push({
+      date: record.date,
+      subject: record.subject,
+      period: record.period,
+      status: record.status,
+      previousStatus: record.original.status,
+    });
+  }
+
+  if (!updatedRecords.length) return res.status(200).json({ success: true, records: [] });
+
+  const attendanceByDate = student.attendance_by_date || {};
+  const attendance = student.attendance || {};
+  updatedRecords.forEach((record) => {
+    attendanceByDate[record.date] = attendanceByDate[record.date] || {};
+    const previous = attendanceByDate[record.date][record.subject];
+    attendanceByDate[record.date][record.subject] = {
+      ...(previous && typeof previous === 'object' ? previous : {}),
+      status: record.status,
+      time: new Date().toISOString(),
+      teacher: editorName,
+    };
+    attendance[record.subject] = {
+      status: record.status,
+      label: rowsByKey.get(`${record.date}|${record.subject}`)?.subject_label || record.subject,
+    };
+  });
+
+  const changes = { attendance_by_date: attendanceByDate, attendance };
+  const percentageOverrides = student.attendance_percentage_overrides;
+  if (percentageOverrides && typeof percentageOverrides === 'object' && !Array.isArray(percentageOverrides)) {
+    const cleanedOverrides = JSON.parse(JSON.stringify(percentageOverrides));
+    updatedRecords.forEach((record) => {
+      if (cleanedOverrides[record.subject]) {
+        delete cleanedOverrides[record.subject][record.period];
+        delete cleanedOverrides[record.subject].total;
+        if (!Object.keys(cleanedOverrides[record.subject]).length) delete cleanedOverrides[record.subject];
+      }
+      if (cleanedOverrides.__student__) {
+        delete cleanedOverrides.__student__[record.period];
+        delete cleanedOverrides.__student__.total;
+        if (!Object.keys(cleanedOverrides.__student__).length) delete cleanedOverrides.__student__;
+      }
+    });
+    changes.attendance_percentage_overrides = cleanedOverrides;
+  }
+
+  const studentUpdate = await supabaseFetch(
+    `/students?id=eq.${encodeURIComponent(String(id))}`,
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(changes),
+    },
+  );
+  const updatedStudent = await studentUpdate.json().catch(() => []);
+  if (!studentUpdate.ok) {
+    return res.status(502).json({
+      error: 'Las asistencias se actualizaron, pero no se pudo sincronizar el resumen del estudiante. Recarga la boleta.',
+      updatedRecords,
+    });
+  }
+
+  await saveAuditLog({
+    actorName: editorName,
+    action: 'Editó asistencias desde la boleta',
+    entityType: 'attendance',
+    entityId: String(id),
+    studentName: student.name,
+    details: {
+      registros: updatedRecords.map(({ date, subject, previousStatus, status }) => ({
+        fecha: date,
+        materia: subject,
+        antes: previousStatus,
+        despues: status,
+      })),
+    },
+  });
+
+  return res.status(200).json({
+    success: true,
+    records: updatedRecords,
+    student: Array.isArray(updatedStudent) ? updatedStudent[0] : updatedStudent,
+  });
+};
+
 const listAttendanceHistory = async (req, res) => {
   const { startDate, endDate } = req.query || {};
   if ((startDate && !isValidDate(startDate)) || (endDate && !isValidDate(endDate))) {
@@ -107,7 +287,7 @@ const listAttendanceHistory = async (req, res) => {
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
@@ -134,8 +314,20 @@ module.exports = async function handler(req, res) {
     }
   }
 
+  if (req.method === 'PATCH') {
+    if (!SUPABASE_URL || !SUPABASE_KEY) {
+      return res.status(500).json({ error: 'Falta SUPABASE_URL o SUPABASE_KEY en Vercel.' });
+    }
+    try {
+      return await updateStudentAttendanceRecords(req, res);
+    } catch (error) {
+      console.error('attendance record update API error:', error);
+      return res.status(500).json({ error: error.message || 'No se pudieron actualizar las asistencias.' });
+    }
+  }
+
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method Not Allowed', allowed: ['GET', 'POST'] });
+    return res.status(405).json({ error: 'Method Not Allowed', allowed: ['GET', 'POST', 'PATCH'] });
   }
 
   if (!SUPABASE_URL || !SUPABASE_KEY) {

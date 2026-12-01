@@ -2,6 +2,7 @@
 const SHEET_CSV_URL = `https://docs.google.com/spreadsheets/d/e/2PACX-1vR2dzgdf5bWl2KBYcGTWxjjiIk6qKQ5NWjde1eyiv0Gy0velu_8JTPdu8O8WicEJQ/pub?output=csv`;
 const API_SYNC_STATE = window.APP_CONFIG.api.syncState;
 const API_STUDENTS = window.APP_CONFIG.api.students;
+const API_ATTENDANCE = window.APP_CONFIG.api.attendance;
 const API_MATERIALS = window.APP_CONFIG.api.academicMaterials;
 const PORTAL_BASE_PATH = window.location.pathname.match(/^(.*\/portal-estudiantes\.html)(?:\/.*)?$/)?.[1] || window.location.pathname;
 const ATTENDANCE_CALCULATIONS = window.ATTENDANCE_CALCULATIONS;
@@ -30,6 +31,8 @@ let chartsInstancias = {};
 let boletaAutorizadaActual = false;
 let materialesEstudianteYear = null;
 let modoEdicionPorcentajesAsistencia = false;
+let edicionRegistroAsistenciaActual = null;
+let elementoAntesDelModalAsistencia = null;
 const CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES = '36704008';
 const CLAVE_PORCENTAJES_ESTUDIANTE = '__student__';
 
@@ -224,6 +227,22 @@ const obtenerPorcentajeAsistenciaOverride = (estudiante, subjectId, period) => {
 
 const formatearPorcentajeManual = (value) => `${Number(value.toFixed(1))}%`;
 
+const obtenerRegistrosAsistenciaPorPeriodo = (estudiante, subjectId, period) => {
+  const lapso = ATTENDANCE_CALCULATIONS.lapses.find((entry) => entry.id === period);
+  if (!lapso) return [];
+  return Object.entries(ATTENDANCE_CALCULATIONS.normalizeRecords(estudiante))
+    .filter(([date]) => date >= lapso.start && date <= lapso.end)
+    .map(([date, subjects]) => {
+      const savedStatus = subjects?.[subjectId];
+      const status = typeof savedStatus === 'object' && savedStatus !== null
+        ? savedStatus.status
+        : savedStatus;
+      return { date, status };
+    })
+    .filter(({ status }) => status === 'asistente' || status === 'inasistente')
+    .sort((first, second) => first.date.localeCompare(second.date));
+};
+
 const obtenerUsuarioAutorizadoParaEditarPorcentajes = () => {
   try {
     const user = JSON.parse(sessionStorage.getItem('activeUser') || 'null');
@@ -246,6 +265,22 @@ const puedeEditarPorcentajesAsistencia = (estudiante) => {
     && Boolean(obtenerUsuarioAutorizadoParaEditarPorcentajes());
 };
 
+const esEstudianteConAsistenciaEditable = (estudiante) => {
+  const cedulaKey = obtenerClaveEstudiante(estudiante, 'cedula');
+  const nombre = normalizarTexto(estudiante?.Nombre || estudiante?.name);
+  return normalizarCedula(estudiante?.[cedulaKey] || estudiante?.cedula)
+    === CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES
+    && ['angela', 'camila', 'abreu', 'veloz']
+      .every((parte) => nombre.split(/\s+/).includes(parte));
+};
+
+const obtenerMensajeAccesoEdicionAsistencia = () => {
+  if (window.getSupabaseAuthSession?.()?.access_token) {
+    return 'La cuenta conectada no tiene permiso para gestionar boletas. Solicita al administrador que habilite ese permiso.';
+  }
+  return 'Abre este portal en la misma pestaña donde iniciaste sesión con una cuenta autorizada para gestionar boletas.';
+};
+
 const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, calculado) => {
   const cell = row.tagName === 'TD' ? row : row.insertCell();
   const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
@@ -265,7 +300,26 @@ const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, ca
     cell.replaceChildren(input);
     return;
   }
-  cell.textContent = override === null ? calculado : formatearPorcentajeManual(override);
+  const porcentaje = override === null ? calculado : formatearPorcentajeManual(override);
+  const registros = period === 'total' ? [] : obtenerRegistrosAsistenciaPorPeriodo(estudiante, subjectId, period);
+  if (porcentaje !== '-' && registros.length && puedeEditarPorcentajesAsistencia(estudiante)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'attendance-record-edit';
+    button.dataset.attendanceSubject = subjectId;
+    button.dataset.attendancePeriod = period;
+    button.setAttribute('aria-label', `Editar las asistencias de ${subjectId}, ${period} lapso. Porcentaje actual: ${porcentaje}`);
+    const value = document.createElement('span');
+    value.textContent = porcentaje;
+    const mark = document.createElement('span');
+    mark.className = 'attendance-record-edit-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = '✎';
+    button.append(value, mark);
+    cell.replaceChildren(button);
+    return;
+  }
+  cell.textContent = porcentaje;
 };
 
 const crearFilaMateria = (
@@ -390,10 +444,17 @@ const renderizarBoletaEstudiante = (estudiante) => {
 
   const canEdit = puedeEditarPorcentajesAsistencia(estudiante);
   const controls = document.getElementById('attendancePercentageControls');
+  const accessMessage = document.getElementById('attendancePercentageAccessMessage');
   const editButton = document.getElementById('editAttendancePercentages');
   const saveButton = document.getElementById('saveAttendancePercentages');
   const cancelButton = document.getElementById('cancelAttendancePercentageEdit');
   if (controls) controls.style.display = canEdit ? 'flex' : 'none';
+  if (accessMessage) {
+    accessMessage.style.display = esEstudianteConAsistenciaEditable(estudiante) && !canEdit ? 'block' : 'none';
+    if (accessMessage.style.display !== 'none') {
+      accessMessage.textContent = obtenerMensajeAccesoEdicionAsistencia();
+    }
+  }
   if (editButton) editButton.style.display = modoEdicionPorcentajesAsistencia ? 'none' : '';
   if (saveButton) saveButton.style.display = modoEdicionPorcentajesAsistencia ? '' : 'none';
   if (cancelButton) cancelButton.style.display = modoEdicionPorcentajesAsistencia ? '' : 'none';
@@ -434,6 +495,127 @@ const mostrarEstadoPorcentajesAsistencia = (message, isError = false) => {
   status.style.display = message ? 'block' : 'none';
   status.style.color = isError ? '#ff7d7d' : '#ffffff';
 };
+
+const cerrarEditorRegistrosAsistencia = () => {
+  const modal = document.getElementById('attendanceRecordModal');
+  if (modal) modal.hidden = true;
+  edicionRegistroAsistenciaActual = null;
+  if (elementoAntesDelModalAsistencia?.isConnected) elementoAntesDelModalAsistencia.focus();
+  elementoAntesDelModalAsistencia = null;
+};
+
+const abrirEditorRegistrosAsistencia = (button) => {
+  if (!puedeEditarPorcentajesAsistencia(datosEstudianteActual)) return;
+  const { attendanceSubject: subjectId, attendancePeriod: period } = button.dataset;
+  const records = obtenerRegistrosAsistenciaPorPeriodo(datosEstudianteActual, subjectId, period);
+  if (!records.length) return;
+
+  const subjectLabel = window.REPORT_SUBJECT_DISPLAY[subjectId]?.label || subjectId;
+  const title = document.getElementById('attendanceRecordTitle');
+  const list = document.getElementById('attendanceRecordList');
+  const modal = document.getElementById('attendanceRecordModal');
+  const status = document.getElementById('attendanceRecordStatus');
+  if (!title || !list || !modal || !status) return;
+  title.textContent = `${subjectLabel} · ${period} lapso`;
+  status.textContent = '';
+  list.replaceChildren();
+  records.forEach(({ date, status: currentStatus }) => {
+    const label = document.createElement('label');
+    label.className = 'attendance-record-item';
+    const dateText = document.createElement('span');
+    dateText.textContent = date;
+    const select = document.createElement('select');
+    select.dataset.attendanceRecord = 'true';
+    select.dataset.date = date;
+    select.dataset.subjectId = subjectId;
+    [['asistente', 'Asistente'], ['inasistente', 'Inasistente']].forEach(([value, text]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      option.selected = value === currentStatus;
+      select.append(option);
+    });
+    label.append(dateText, select);
+    list.append(label);
+  });
+  edicionRegistroAsistenciaActual = { subjectId, period, records };
+  elementoAntesDelModalAsistencia = button;
+  modal.hidden = false;
+  document.getElementById('cancelAttendanceRecordEdit')?.focus();
+};
+
+document.getElementById('boletaPanel').addEventListener('click', (event) => {
+  const button = event.target.closest('.attendance-record-edit');
+  if (button) abrirEditorRegistrosAsistencia(button);
+});
+
+document.getElementById('cancelAttendanceRecordEdit').addEventListener('click', cerrarEditorRegistrosAsistencia);
+
+document.getElementById('saveAttendanceRecordEdit').addEventListener('click', async (event) => {
+  if (!edicionRegistroAsistenciaActual || !puedeEditarPorcentajesAsistencia(datosEstudianteActual)) return;
+  const button = event.currentTarget;
+  const inputs = [...document.querySelectorAll('[data-attendance-record="true"]')];
+  const records = inputs
+    .map((input) => ({
+      date: input.dataset.date,
+      subject: input.dataset.subjectId,
+      period: edicionRegistroAsistenciaActual.period,
+      status: input.value,
+    }))
+    .filter((record) => edicionRegistroAsistenciaActual.records.some((original) => (
+      original.date === record.date && original.status !== record.status
+    )));
+  if (!records.length) {
+    cerrarEditorRegistrosAsistencia();
+    return;
+  }
+
+  button.disabled = true;
+  const status = document.getElementById('attendanceRecordStatus');
+  let result = {};
+  const applyUpdatedRecords = (updatedRecords) => {
+    const attendanceByDate = { ...(datosEstudianteActual.attendance_by_date || {}) };
+    updatedRecords.forEach((record) => {
+      attendanceByDate[record.date] = { ...(attendanceByDate[record.date] || {}) };
+      attendanceByDate[record.date][record.subject] = record.status;
+    });
+    datosEstudianteActual.attendance_by_date = attendanceByDate;
+    if (result.student?.attendance_percentage_overrides) {
+      datosEstudianteActual.attendance_percentage_overrides = result.student.attendance_percentage_overrides;
+    }
+  };
+  try {
+    const user = obtenerUsuarioAutorizadoParaEditarPorcentajes();
+    const response = await window.apiFetch(API_ATTENDANCE, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: datosEstudianteActual.id,
+        records,
+        actorName: user?.name || '',
+      }),
+    });
+    result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(result.error || `Error ${response.status}`);
+      error.updatedRecords = result.updatedRecords || [];
+      throw error;
+    }
+    applyUpdatedRecords(result.records || records);
+    cerrarEditorRegistrosAsistencia();
+    renderizarBoletaEstudiante(datosEstudianteActual);
+    mostrarEstadoPorcentajesAsistencia('Las asistencias originales se actualizaron y los porcentajes fueron recalculados.');
+  } catch (error) {
+    console.error('No se pudieron actualizar las asistencias originales:', error);
+    if (error.updatedRecords?.length) {
+      applyUpdatedRecords(error.updatedRecords);
+      renderizarBoletaEstudiante(datosEstudianteActual);
+    }
+    if (status) status.textContent = error.message || 'No se pudieron guardar los cambios.';
+  } finally {
+    button.disabled = false;
+  }
+});
 
 document.getElementById('editAttendancePercentages').addEventListener('click', () => {
   if (!puedeEditarPorcentajesAsistencia(datosEstudianteActual)) return;
