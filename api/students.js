@@ -2,6 +2,7 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/rest\/v1\/?$/, 
 const SUPABASE_KEY = process.env.SUPABASE_KEY;
 const { authenticateRequest } = require('../auth-service');
 const academicMaterialsHandler = require('../academic-material-service');
+const ATTENDANCE_PERCENTAGE_EDITOR_USER_ID = '3bbc9a2d-26ec-4278-adbd-36c7cec46316';
 
 const sanitizeText = (val, maxLen = 150) => {
   if (val === null || val === undefined) return '';
@@ -35,6 +36,45 @@ const safeNumber = (value, fallback = 0) => {
 };
 
 const hasGrades = (grades) => grades && typeof grades === 'object' && Object.keys(grades).length > 0;
+
+const normalizeAttendancePercentageOverrides = (overrides) => {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return null;
+  if (Object.keys(overrides).some((key) => !['bySubject', 'totals'].includes(key))) return null;
+  const allowedPeriods = new Set(['1er', '2do', '3er', 'total']);
+  const normalizePercentages = (percentages) => {
+    if (!percentages || typeof percentages !== 'object' || Array.isArray(percentages)) return null;
+    const normalized = {};
+    for (const [period, value] of Object.entries(percentages)) {
+      if (!allowedPeriods.has(period) || typeof value !== 'number'
+        || !Number.isFinite(value) || value < 0 || value > 100) return null;
+      normalized[period] = value;
+    }
+    return normalized;
+  };
+  const bySubject = overrides.bySubject === undefined ? {} : overrides.bySubject;
+  const totals = normalizePercentages(overrides.totals === undefined ? {} : overrides.totals);
+  if (typeof bySubject !== 'object' || Array.isArray(bySubject) || !totals) return null;
+
+  const normalizedBySubject = {};
+  for (const [subjectId, percentages] of Object.entries(bySubject)) {
+    if (!/^[a-z0-9-]{1,80}$/i.test(subjectId)) return null;
+    const normalizedPercentages = normalizePercentages(percentages);
+    if (!normalizedPercentages) return null;
+    normalizedBySubject[subjectId] = normalizedPercentages;
+  }
+  return { bySubject: normalizedBySubject, totals };
+};
+
+const normalizePersonName = (name) => String(name || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .trim();
+
+const isAngelaCamilaAbreu = (student) => (
+  String(student?.cedula || '').replace(/\D/g, '') === '36704008'
+  && normalizePersonName(student?.name) === 'angela camila abreu veloz'
+);
 
 const normalizePendingSubjects = (pendingSubjects, expectedRevisionCount = null) => {
   if (!Array.isArray(pendingSubjects)) return null;
@@ -73,6 +113,7 @@ const normalizeStudent = (student) => ({
   ...student,
   pendingSubjects: Array.isArray(student?.pending_subjects) ? student.pending_subjects : [],
   matterPendingSubjects: Array.isArray(student?.matter_pending_subjects) ? student.matter_pending_subjects : [],
+  attendancePercentageOverrides: student?.attendance_percentage_overrides || { bySubject: {}, totals: {} },
 });
 
 const getSupabaseError = (data, fallback) => {
@@ -85,6 +126,9 @@ const getSupabaseError = (data, fallback) => {
   }
   if (/pending_subjects.*(schema cache|column)|column.*pending_subjects/i.test(message)) {
     return 'Supabase aún no tiene la columna pending_subjects. Ejecuta supabase-pending-subjects.sql en el editor SQL de Supabase para habilitar las materias pendientes.';
+  }
+  if (/attendance_percentage_overrides.*(schema cache|column)|column.*attendance_percentage_overrides/i.test(message)) {
+    return 'Supabase aún no tiene la columna attendance_percentage_overrides. Ejecuta supabase-attendance-percentage-overrides.sql en el editor SQL de Supabase para habilitar la edición manual de porcentajes de asistencia.';
   }
   return message;
 };
@@ -315,11 +359,34 @@ module.exports = async function handler(req, res) {
       const body = await parseBody(req);
       const {
         id, name, cedula, email, phone, year, BoletaVisible, paymentStatus, paidAmount, payments, grades, attendance,
-        attendanceByDate, pendingSubjects, matterPendingSubjects,
+        attendanceByDate, pendingSubjects, matterPendingSubjects, attendancePercentageOverrides,
       } = body || {};
 
       if (!id) {
         return res.status(400).json({ error: 'Falta id del estudiante.' });
+      }
+      let normalizedAttendancePercentageOverrides;
+      if (attendancePercentageOverrides !== undefined) {
+        if (req.authProfile?.user_id !== ATTENDANCE_PERCENTAGE_EDITOR_USER_ID) {
+          return res.status(403).json({ error: 'Solo Andy Suárez puede editar estos porcentajes de asistencia.' });
+        }
+        normalizedAttendancePercentageOverrides = normalizeAttendancePercentageOverrides(attendancePercentageOverrides);
+        if (!normalizedAttendancePercentageOverrides) {
+          return res.status(400).json({ error: 'Los porcentajes de asistencia deben ser valores entre 0 y 100.' });
+        }
+        const studentResponse = await supabaseFetch(
+          `/students?id=eq.${encodeURIComponent(String(id))}&select=id,name,cedula`,
+        );
+        const studentData = await studentResponse.json().catch(() => []);
+        if (!studentResponse.ok) {
+          return res.status(studentResponse.status).json({
+            error: getSupabaseError(studentData, 'No se pudo validar el estudiante para editar la asistencia.'),
+          });
+        }
+        const targetStudent = Array.isArray(studentData) ? studentData[0] : null;
+        if (!targetStudent || !isAngelaCamilaAbreu(targetStudent)) {
+          return res.status(403).json({ error: 'La edición manual solo está habilitada para Angela Camila Abreu Veloz.' });
+        }
       }
       const normalizedPendingSubjects = pendingSubjects === undefined
         ? undefined
@@ -349,6 +416,9 @@ module.exports = async function handler(req, res) {
       if (normalizedMatterPendingSubjects !== undefined) changes.matter_pending_subjects = normalizedMatterPendingSubjects;
       if (attendance !== undefined) changes.attendance = attendance;
       if (attendanceByDate !== undefined) changes.attendance_by_date = attendanceByDate;
+      if (normalizedAttendancePercentageOverrides !== undefined) {
+        changes.attendance_percentage_overrides = normalizedAttendancePercentageOverrides;
+      }
       if (body?.status !== undefined) changes.status = body.status;
 
       const response = await supabaseFetch(`/students?id=eq.${encodeURIComponent(String(id))}`, {

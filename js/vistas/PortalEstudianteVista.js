@@ -29,6 +29,7 @@ let datosEstudianteActual = null;
 let chartsInstancias = {};
 let boletaAutorizadaActual = false;
 let materialesEstudianteYear = null;
+const cambiosPorcentajeAsistenciaPendientes = new Map();
 
 const SHEET_SUBJECT_NAMES = {
   castellano: ['Castellano'],
@@ -208,12 +209,81 @@ const formatearPorcentajeInasistencia = ({ absences, classes }) => (
   classes ? `${Number(((absences / classes) * 100).toFixed(1))}%` : '-'
 );
 
+const obtenerPorcentajeAsistenciaManual = (estudiante) => (
+  estudiante?.attendancePercentageOverrides
+  || estudiante?.attendance_percentage_overrides
+  || { bySubject: {}, totals: {} }
+);
+
+const esAngelaCamilaAbreu = (estudiante) => (
+  normalizarCedula(estudiante?.cedula || estudiante?.Cedula || estudiante?.['Cédula']) === '36704008'
+  && normalizarTexto(estudiante?.name || estudiante?.Nombre || estudiante?.nombre) === 'angela camila abreu veloz'
+);
+
+const puedeEditarPorcentajeAsistencia = () => {
+  try {
+    const user = JSON.parse(sessionStorage.getItem('activeUser') || 'null');
+    return Boolean(
+      window.getSupabaseAuthSession()?.access_token
+      && normalizarTexto(user?.username) === 'andy suarez',
+    );
+  } catch (error) {
+    return false;
+  }
+};
+
+const obtenerPorcentajeNumerico = ({ absences, classes }) => (
+  classes ? Number(((absences / classes) * 100).toFixed(1)) : null
+);
+
+const crearCeldaPorcentajeAsistencia = ({
+  estudiante,
+  conteo,
+  grupo,
+  subjectId = '',
+  periodo,
+  etiqueta,
+  editable,
+}) => {
+  const cell = document.createElement('td');
+  const overrides = obtenerPorcentajeAsistenciaManual(estudiante);
+  const valorGuardado = grupo === 'totals'
+    ? overrides.totals?.[periodo]
+    : overrides.bySubject?.[subjectId]?.[periodo];
+  const porcentajeCalculado = obtenerPorcentajeNumerico(conteo);
+
+  if (!editable) {
+    cell.textContent = valorGuardado === undefined
+      ? formatearPorcentajeInasistencia(conteo)
+      : `${Number(valorGuardado).toFixed(1)}%`;
+    return cell;
+  }
+
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.min = '0';
+  input.max = '100';
+  input.step = '0.1';
+  input.className = 'attendance-percentage-override';
+  input.dataset.overrideGroup = grupo;
+  input.dataset.overridePeriod = periodo;
+  if (subjectId) input.dataset.overrideSubject = subjectId;
+  input.setAttribute('aria-label', `${etiqueta}, ${periodo}: porcentaje de inasistencia`);
+  input.value = valorGuardado === undefined
+    ? (porcentajeCalculado === null ? '' : String(porcentajeCalculado))
+    : String(valorGuardado);
+  input.placeholder = '-';
+  cell.appendChild(input);
+  return cell;
+};
+
 const crearFilaMateria = (
   estudiante,
   subjectId,
   inasistenciasPorMateria,
   pendingSubjectsById,
   includeReviewCells = true,
+  editable = false,
 ) => {
   const display = window.REPORT_SUBJECT_DISPLAY[subjectId] || { label: subjectId.toUpperCase() };
   const row = document.createElement('tr');
@@ -229,15 +299,29 @@ const crearFilaMateria = (
   });
   const inasistencias = inasistenciasPorMateria[subjectId];
   ['1er', '2do', '3er'].forEach((period) => {
-    row.insertCell().textContent = formatearPorcentajeInasistencia(
-      inasistencias?.[period] || { absences: 0, classes: 0 },
-    );
+    row.appendChild(crearCeldaPorcentajeAsistencia({
+      estudiante,
+      conteo: inasistencias?.[period] || { absences: 0, classes: 0 },
+      grupo: 'bySubject',
+      subjectId,
+      periodo: period,
+      etiqueta: display.label,
+      editable,
+    }));
   });
   const totalInasistencias = ['1er', '2do', '3er'].reduce((total, period) => ({
     absences: total.absences + (inasistencias?.[period]?.absences || 0),
     classes: total.classes + (inasistencias?.[period]?.classes || 0),
   }), { absences: 0, classes: 0 });
-  row.insertCell().textContent = formatearPorcentajeInasistencia(totalInasistencias);
+  row.appendChild(crearCeldaPorcentajeAsistencia({
+    estudiante,
+    conteo: totalInasistencias,
+    grupo: 'bySubject',
+    subjectId,
+    periodo: 'total',
+    etiqueta: display.label,
+    editable,
+  }));
   const pendingSubject = pendingSubjectsById.get(subjectId);
   if (includeReviewCells) {
     for (let index = 0; index < 3; index += 1) {
@@ -257,6 +341,9 @@ const renderizarBoletaEstudiante = (estudiante) => {
   const filaPromedio = pieTabla?.querySelector('.row-promedio');
   const materiasPlan = materias.map((id) => ({ id }));
   const inasistencias = calcularInasistencias(estudiante);
+  const editable = esAngelaCamilaAbreu(estudiante) && puedeEditarPorcentajeAsistencia();
+  const editorControls = document.getElementById('attendancePercentageEditor');
+  if (editorControls) editorControls.hidden = !editable;
   const pendingSubjects = Array.isArray(estudiante?.pendingSubjects) ? estudiante.pendingSubjects : [];
   const matterPendingSubjects = Array.isArray(estudiante?.matterPendingSubjects)
     ? estudiante.matterPendingSubjects
@@ -265,7 +352,7 @@ const renderizarBoletaEstudiante = (estudiante) => {
 
   if (cuerpo) {
     cuerpo.replaceChildren(...materias.map((subjectId) => (
-      crearFilaMateria(estudiante, subjectId, inasistencias.bySubject, pendingSubjectsById)
+      crearFilaMateria(estudiante, subjectId, inasistencias.bySubject, pendingSubjectsById, true, editable)
     )));
   }
   if (pieTabla && filaPromedio) {
@@ -279,7 +366,7 @@ const renderizarBoletaEstudiante = (estudiante) => {
       filasParticipacion.push(
         headerRow,
         ...participacion.map((subjectId) => (
-          crearFilaMateria(estudiante, subjectId, inasistencias.bySubject, pendingSubjectsById, false)
+          crearFilaMateria(estudiante, subjectId, inasistencias.bySubject, pendingSubjectsById, false, editable)
         )),
       );
     }
@@ -292,13 +379,36 @@ const renderizarBoletaEstudiante = (estudiante) => {
   actualizarTexto('promFinal', obtenerPromedio(estudiante, materiasPlan, 'Final'));
 
   ['1er', '2do', '3er'].forEach((period) => {
-    actualizarTexto(`inas${period}`, formatearPorcentajeInasistencia(inasistencias.totals[period]));
+    const cell = document.getElementById(`inas${period}`);
+    if (!cell) return;
+    const percentageCell = crearCeldaPorcentajeAsistencia({
+      estudiante,
+      conteo: inasistencias.totals[period],
+      grupo: 'totals',
+      periodo: period,
+      etiqueta: 'Total de la boleta',
+      editable,
+    });
+    cell.replaceChildren(...percentageCell.childNodes);
+    if (!editable) cell.textContent = percentageCell.textContent;
   });
   const totalInasistencias = Object.values(inasistencias.totals).reduce((total, period) => ({
     absences: total.absences + period.absences,
     classes: total.classes + period.classes,
   }), { absences: 0, classes: 0 });
-  actualizarTexto('inasTotal', formatearPorcentajeInasistencia(totalInasistencias));
+  const totalCell = document.getElementById('inasTotal');
+  if (totalCell) {
+    const percentageCell = crearCeldaPorcentajeAsistencia({
+      estudiante,
+      conteo: totalInasistencias,
+      grupo: 'totals',
+      periodo: 'total',
+      etiqueta: 'Total general de la boleta',
+      editable,
+    });
+    totalCell.replaceChildren(...percentageCell.childNodes);
+    if (!editable) totalCell.textContent = percentageCell.textContent;
+  }
 
   const pendientesBody = document.getElementById('tablaPendientesBody');
   if (pendientesBody) {
@@ -328,6 +438,98 @@ const renderizarBoletaEstudiante = (estudiante) => {
   const materiasGrafico = materias.map((id) => [id, window.REPORT_SUBJECT_DISPLAY[id]?.code || id]);
   renderizarGraficos(materiasGrafico, estudiante, estudiante, estudiante);
 };
+
+const mostrarEstadoEditorPorcentajeAsistencia = (mensaje, esError = false) => {
+  const status = document.getElementById('attendancePercentageStatus');
+  if (!status) return;
+  status.textContent = mensaje;
+  status.classList.toggle('error', esError);
+  status.classList.toggle('success', Boolean(mensaje) && !esError);
+};
+
+document.getElementById('boletaPanel').addEventListener('change', (event) => {
+  const input = event.target;
+  if (!input.matches('.attendance-percentage-override')) return;
+
+  const key = JSON.stringify([
+    input.dataset.overrideGroup,
+    input.dataset.overrideSubject || '',
+    input.dataset.overridePeriod,
+  ]);
+  const value = input.value.trim() === '' ? null : Number(input.value);
+  if (value !== null && (!Number.isFinite(value) || value < 0 || value > 100)) {
+    cambiosPorcentajeAsistenciaPendientes.delete(key);
+    mostrarEstadoEditorPorcentajeAsistencia('Ingresa un porcentaje entre 0 y 100.', true);
+    input.focus();
+    return;
+  }
+
+  cambiosPorcentajeAsistenciaPendientes.set(key, {
+    group: input.dataset.overrideGroup,
+    subjectId: input.dataset.overrideSubject || '',
+    period: input.dataset.overridePeriod,
+    value,
+  });
+  mostrarEstadoEditorPorcentajeAsistencia('Hay cambios de asistencia pendientes por guardar.');
+});
+
+document.getElementById('saveAttendancePercentageOverrides').addEventListener('click', async () => {
+  if (!datosEstudianteActual || !cambiosPorcentajeAsistenciaPendientes.size) {
+    mostrarEstadoEditorPorcentajeAsistencia('No hay cambios de asistencia para guardar.');
+    return;
+  }
+
+  const button = document.getElementById('saveAttendancePercentageOverrides');
+  button.disabled = true;
+  mostrarEstadoEditorPorcentajeAsistencia('Guardando porcentajes de asistencia...');
+  try {
+    const currentOverrides = obtenerPorcentajeAsistenciaManual(datosEstudianteActual);
+    const overrides = {
+      bySubject: { ...(currentOverrides.bySubject || {}) },
+      totals: { ...(currentOverrides.totals || {}) },
+    };
+
+    cambiosPorcentajeAsistenciaPendientes.forEach(({ group, subjectId, period, value }) => {
+      if (group === 'totals') {
+        if (value === null) delete overrides.totals[period];
+        else overrides.totals[period] = value;
+        return;
+      }
+
+      overrides.bySubject[subjectId] = { ...(overrides.bySubject[subjectId] || {}) };
+      if (value === null) {
+        delete overrides.bySubject[subjectId][period];
+        if (!Object.keys(overrides.bySubject[subjectId]).length) delete overrides.bySubject[subjectId];
+      } else {
+        overrides.bySubject[subjectId][period] = value;
+      }
+    });
+
+    const response = await window.apiFetch(API_STUDENTS, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: datosEstudianteActual.id,
+        attendancePercentageOverrides: overrides,
+        actorName: JSON.parse(sessionStorage.getItem('activeUser') || '{}').name || 'Andy Suárez',
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || 'No se pudieron guardar los porcentajes de asistencia.');
+    }
+
+    datosEstudianteActual = { ...datosEstudianteActual, ...result };
+    cambiosPorcentajeAsistenciaPendientes.clear();
+    renderizarBoletaEstudiante(datosEstudianteActual);
+    mostrarEstadoEditorPorcentajeAsistencia('Porcentajes de asistencia guardados.');
+  } catch (error) {
+    console.error('No se pudieron guardar los porcentajes de asistencia:', error);
+    mostrarEstadoEditorPorcentajeAsistencia(error.message || 'No se pudieron guardar los porcentajes de asistencia.', true);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datosTercerLapso) => {
   if (typeof Chart === 'undefined') return;
@@ -401,6 +603,7 @@ window.descargarBoletaPDF = async () => {
       useCORS: true,
       allowTaint: false,
       backgroundColor: '#ffffff',
+      ignoreElements: (element) => element.id === 'attendancePercentageEditor',
     });
     const margen = 8;
     const anchoPagina = documento.internal.pageSize.getWidth();
