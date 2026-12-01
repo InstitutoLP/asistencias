@@ -1885,7 +1885,21 @@ const abrirBoletaAngela = () => {
     showToast('Este acceso está disponible únicamente para Andy Suárez.');
     return;
   }
-  window.location.href = 'portal-estudiantes.html?editarPorcentajesAngela=1';
+  const dialog = document.getElementById('angelaBoletaEditorDialog');
+  const frame = document.getElementById('angelaBoletaEditorFrame');
+  if (!dialog || !frame) {
+    showToast('No se pudo abrir el editor de la boleta.');
+    return;
+  }
+  frame.src = 'portal-estudiantes.html?editarPorcentajesAngela=1';
+  dialog.showModal();
+};
+
+const cerrarBoletaAngela = () => {
+  const dialog = document.getElementById('angelaBoletaEditorDialog');
+  const frame = document.getElementById('angelaBoletaEditorFrame');
+  if (dialog?.open) dialog.close();
+  if (frame) frame.src = 'about:blank';
 };
 
 const abrirNotas = () => {
