@@ -217,7 +217,8 @@ const obtenerPorcentajeAsistenciaManual = (estudiante) => (
 
 const esAngelaCamilaAbreu = (estudiante) => (
   normalizarCedula(estudiante?.cedula || estudiante?.Cedula || estudiante?.['Cédula']) === '36704008'
-  && normalizarTexto(estudiante?.name || estudiante?.Nombre || estudiante?.nombre) === 'angela camila abreu veloz'
+  && normalizarTexto(estudiante?.name || estudiante?.Nombre || estudiante?.nombre)
+    .replace(/\s+/g, ' ') === 'angela camila abreu veloz'
 );
 
 const puedeEditarPorcentajeAsistencia = () => {
@@ -231,10 +232,6 @@ const puedeEditarPorcentajeAsistencia = () => {
     return false;
   }
 };
-
-const obtenerPorcentajeNumerico = ({ absences, classes }) => (
-  classes ? Number(((absences / classes) * 100).toFixed(1)) : null
-);
 
 const crearCeldaPorcentajeAsistencia = ({
   estudiante,
@@ -250,11 +247,11 @@ const crearCeldaPorcentajeAsistencia = ({
   const valorGuardado = grupo === 'totals'
     ? overrides.totals?.[periodo]
     : overrides.bySubject?.[subjectId]?.[periodo];
-  const porcentajeCalculado = obtenerPorcentajeNumerico(conteo);
+  const soloPorcentajeManual = esAngelaCamilaAbreu(estudiante);
 
   if (!editable) {
     cell.textContent = valorGuardado === undefined
-      ? formatearPorcentajeInasistencia(conteo)
+      ? (soloPorcentajeManual ? '-' : formatearPorcentajeInasistencia(conteo))
       : `${Number(valorGuardado).toFixed(1)}%`;
     return cell;
   }
@@ -270,7 +267,7 @@ const crearCeldaPorcentajeAsistencia = ({
   if (subjectId) input.dataset.overrideSubject = subjectId;
   input.setAttribute('aria-label', `${etiqueta}, ${periodo}: porcentaje de inasistencia`);
   input.value = valorGuardado === undefined
-    ? (porcentajeCalculado === null ? '' : String(porcentajeCalculado))
+    ? ''
     : String(valorGuardado);
   input.placeholder = '-';
   cell.appendChild(input);

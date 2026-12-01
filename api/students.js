@@ -69,7 +69,8 @@ const normalizePersonName = (name) => String(name || '')
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
   .toLowerCase()
-  .trim();
+  .trim()
+  .replace(/\s+/g, ' ');
 
 const isAngelaCamilaAbreu = (student) => (
   String(student?.cedula || '').replace(/\D/g, '') === '36704008'
@@ -189,6 +190,23 @@ const fetchAttendanceHistory = async (studentIds, startDate, endDate) => {
   }
 };
 
+const findAngelaPercentageEditorStudent = async () => {
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const response = await supabaseFetch('/students?select=id,name,cedula&order=name.asc', {
+      headers: { Range: `${offset}-${offset + pageSize - 1}` },
+    });
+    const batch = await response.json().catch(() => []);
+    if (!response.ok) {
+      throw new Error(batch.message || batch.error || 'No se pudo buscar la boleta de Angela.');
+    }
+    if (!Array.isArray(batch)) throw new Error('Supabase devolvió una lista de estudiantes inválida.');
+    const targetStudent = batch.find(isAngelaCamilaAbreu);
+    if (targetStudent) return targetStudent;
+    if (batch.length < pageSize) return null;
+  }
+};
+
 module.exports = async function handler(req, res) {
   if (req.query?.resource === 'academic-materials') {
     return academicMaterialsHandler(req, res);
@@ -240,14 +258,7 @@ module.exports = async function handler(req, res) {
         if (req.authProfile?.user_id !== ATTENDANCE_PERCENTAGE_EDITOR_USER_ID) {
           return res.status(403).json({ error: 'Solo Andy Suárez puede abrir esta boleta para editarla.' });
         }
-        const candidatesResponse = await supabaseFetch('/students?select=id,name,cedula&name=ilike.*Angela*');
-        const candidates = await candidatesResponse.json().catch(() => []);
-        if (!candidatesResponse.ok) {
-          return res.status(candidatesResponse.status).json({
-            error: getSupabaseError(candidates, 'No se pudo buscar la boleta para editarla.'),
-          });
-        }
-        const targetStudent = Array.isArray(candidates) ? candidates.find(isAngelaCamilaAbreu) : null;
+        const targetStudent = await findAngelaPercentageEditorStudent();
         if (!targetStudent) {
           return res.status(404).json({
             error: 'No se encontró el registro de Angela Camila Abreu Veloz con la cédula 36704008.',
