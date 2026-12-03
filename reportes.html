@@ -103,11 +103,20 @@
       border-radius: 9px;
       background: #f8fafc;
     }
+    .teacher-summary-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
     .teacher-summary-card table { min-width: 760px; }
     .teacher-summary-card th,
     .teacher-summary-card td { text-align: center; }
     .teacher-summary-card th:first-child,
     .teacher-summary-card td:first-child { text-align: left; }
+    .teacher-missing-dates table { min-width: 460px; }
+    .teacher-missing-dates td:last-child { white-space: normal; }
     .summary-active { background: #24364b !important; }
 
     .quick-ranges { display: flex; gap: 5px; margin-top: 5px; flex-wrap: wrap; }
@@ -394,7 +403,28 @@
         </div>
       </div>
       <div id="teacherSummaryCard" class="teacher-summary-card hidden">
-        <h4 style="margin: 0 0 10px;">Resumen de cargas por profesor</h4>
+        <div class="teacher-summary-heading">
+          <h4 style="margin: 0 0 10px;">Resumen de cargas por profesor</h4>
+          <button
+            id="teacherMissingDatesToggle"
+            type="button"
+            class="btn btn-secondary"
+            aria-expanded="false"
+            aria-controls="teacherMissingDatesPanel"
+            onclick="alternarFechasSinCarga()"
+          >Ver fechas sin carga</button>
+        </div>
+        <div id="teacherMissingDatesPanel" class="teacher-missing-dates hidden" style="overflow-x: auto; margin: 12px 0;">
+          <table>
+            <thead>
+              <tr>
+                <th>Profesor</th>
+                <th>Fechas sin carga</th>
+              </tr>
+            </thead>
+            <tbody id="teacherMissingDatesBody"></tbody>
+          </table>
+        </div>
         <div style="overflow-x: auto;">
           <table>
             <thead>
@@ -406,7 +436,6 @@
                 <th>Inasistencias</th>
                 <th>Días cargados</th>
                 <th>Días sin carga</th>
-                <th>Fechas sin carga</th>
               </tr>
             </thead>
             <tbody id="teacherSummaryBody"></tbody>
@@ -459,6 +488,7 @@
       { label: 'Prof: Yoxelith', names: ['yoxelith'], days: [1, 2, 3] },
       { label: 'Prof: Alexis', names: ['alexis'], days: [2, 3, 5] },
       { label: 'Prof: Johana', names: ['johana', 'jhoanna'], days: [2, 3] },
+      { label: 'Prof: Nancy', names: ['nancy'], days: [1, 3, 4] },
       { label: 'Prof: Yudisay', names: ['yudisay'], days: [2, 3, 4, 5] },
       { label: 'Prof: Miriam', names: ['miriam'], days: [2, 3, 4] },
       { label: 'Prof: Oriana', names: ['oriana'], days: [3] },
@@ -897,12 +927,14 @@
     function renderizarResumenProfesores(records) {
       const card = document.getElementById('teacherSummaryCard');
       const body = document.getElementById('teacherSummaryBody');
+      const missingDatesBody = document.getElementById('teacherMissingDatesBody');
       const message = document.getElementById('attendanceHistoryMessage');
       const detail = document.getElementById('attendanceHistoryDetail');
       card.classList.remove('hidden');
       detail.classList.add('hidden');
       message.classList.add('hidden');
       body.replaceChildren();
+      missingDatesBody.replaceChildren();
 
       const selectedYear = document.getElementById('attendanceHistoryYear').value;
       const selectedSubject = document.getElementById('attendanceHistorySubject').value;
@@ -997,31 +1029,49 @@
             item.inasistencias,
             [...item.dias].filter(Boolean).length,
             schedule ? missingDates.length : '—',
-            schedule
-              ? missingDates.map((date) => new Date(`${date}T12:00:00`).toLocaleDateString('es-VE'))
-                .join(', ') || 'Ninguno'
-              : 'Horario no configurado',
           ];
           values.forEach((value, index) => {
             const cell = document.createElement('td');
             cell.textContent = String(value);
             if (index === 3) cell.style.color = 'var(--success)';
             if (index === 4) cell.style.color = 'var(--danger)';
-            if (index === 6 || (index === 7 && missingDates.length)) cell.style.color = 'var(--danger)';
+            if (index === 6 && missingDates.length) cell.style.color = 'var(--danger)';
             if (index === 1 || index === 2) cell.style.fontWeight = 'bold';
             row.appendChild(cell);
           });
           body.appendChild(row);
+
+          const missingDatesRow = document.createElement('tr');
+          const teacherCell = document.createElement('td');
+          teacherCell.textContent = teacher;
+          const datesCell = document.createElement('td');
+          datesCell.textContent = schedule
+            ? missingDates.map((date) => new Date(`${date}T12:00:00`).toLocaleDateString('es-VE'))
+              .join(', ') || 'Ninguno'
+            : 'Horario no configurado';
+          if (missingDates.length) datesCell.style.color = 'var(--danger)';
+          missingDatesRow.append(teacherCell, datesCell);
+          missingDatesBody.appendChild(missingDatesRow);
         });
 
       if (!summary.size) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 8;
+        cell.colSpan = 7;
         cell.textContent = 'No hay registros que coincidan con los filtros seleccionados.';
         row.appendChild(cell);
         body.appendChild(row);
       }
+    }
+
+    function alternarFechasSinCarga() {
+      if (!puedeVerRegistroCambios) return;
+      const button = document.getElementById('teacherMissingDatesToggle');
+      const panel = document.getElementById('teacherMissingDatesPanel');
+      const expanded = button.getAttribute('aria-expanded') === 'true';
+      button.setAttribute('aria-expanded', String(!expanded));
+      button.textContent = expanded ? 'Ver fechas sin carga' : 'Ocultar fechas sin carga';
+      panel.classList.toggle('hidden', expanded);
     }
 
     function alternarResumenProfesores() {
