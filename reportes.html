@@ -418,7 +418,7 @@
           </div>
         </div>
         <p style="margin: 0 0 10px; color: #666; font-size: 13px;">
-          Los días sin carga cuentan solo fechas programadas en las que hubo actividad de asistencia en el plantel.
+          Días sin carga = fechas con actividad de asistencia en el período que coinciden con el horario del profesor y en las que no registró ninguna materia ni año.
         </p>
         <div id="teacherMissingDatesPanel" class="teacher-missing-dates hidden" style="overflow-x: auto; margin: 12px 0;">
           <table>
@@ -955,7 +955,7 @@
       let endDate = endInput;
 
       if (!startDate || !endDate) {
-        const validDates = summaryScope
+        const validDates = historialAsistencia
           .map((record) => String(record.date || '').trim())
           .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
           .sort();
@@ -982,6 +982,19 @@
           .map((record) => String(record.date || '').trim())
           .filter(Boolean)
       );
+      const teacherLoadedDates = new Map();
+      historialAsistencia.forEach((record) => {
+        const teacher = String(record.marked_by || 'No registrado').trim() || 'No registrado';
+        const normalizedTeacher = normalizeAuditActorName(teacher);
+        const schedule = TEACHER_ATTENDANCE_SCHEDULES.find(({ names }) =>
+          names.some((name) => normalizedTeacher.includes(name))
+        );
+        const summaryName = schedule ? schedule.label : teacher;
+        const date = String(record.date || '').trim();
+        if (!date) return;
+        if (!teacherLoadedDates.has(summaryName)) teacherLoadedDates.set(summaryName, new Set());
+        teacherLoadedDates.get(summaryName).add(date);
+      });
 
       const summary = new Map(TEACHER_ATTENDANCE_SCHEDULES.map(({ label }) => [
         label,
@@ -990,7 +1003,6 @@
           asistencias: 0,
           inasistencias: 0,
           cargas: new Set(),
-          dias: new Set(),
         },
       ]));
       summaryScope.forEach((record) => {
@@ -1006,14 +1018,12 @@
             asistencias: 0,
             inasistencias: 0,
             cargas: new Set(),
-            dias: new Set(),
           });
         }
         const item = summary.get(summaryName);
         item.registros += 1;
         if (record.status === 'asistente') item.asistencias += 1;
         if (record.status === 'inasistente') item.inasistencias += 1;
-        item.dias.add(String(record.date || '').trim());
         item.cargas.add([
           String(record.date || ''),
           String(record.year || ''),
@@ -1032,7 +1042,9 @@
             ? workingDates.filter((date) => activeAttendanceDates.has(date)
               && schedule.days.includes(new Date(`${date}T12:00:00`).getDay()))
             : [];
-          const missingDates = expectedDates.filter((date) => !item.dias.has(date));
+          const loadedDates = teacherLoadedDates.get(teacher) || new Set();
+          const loadedExpectedDates = expectedDates.filter((date) => loadedDates.has(date));
+          const missingDates = expectedDates.filter((date) => !loadedDates.has(date));
           const row = document.createElement('tr');
           const values = [
             teacher,
@@ -1040,7 +1052,7 @@
             item.registros,
             item.asistencias,
             item.inasistencias,
-            [...item.dias].filter(Boolean).length,
+            schedule ? loadedExpectedDates.length : loadedDates.size,
             schedule ? missingDates.length : '—',
           ];
           values.forEach((value, index) => {
