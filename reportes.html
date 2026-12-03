@@ -405,6 +405,7 @@
                 <th>Asistencias</th>
                 <th>Inasistencias</th>
                 <th>Días cargados</th>
+                <th>Días sin carga</th>
               </tr>
             </thead>
             <tbody id="teacherSummaryBody"></tbody>
@@ -888,8 +889,43 @@
       message.classList.add('hidden');
       body.replaceChildren();
 
+      const selectedYear = document.getElementById('attendanceHistoryYear').value;
+      const selectedSubject = document.getElementById('attendanceHistorySubject').value;
+      const summaryScope = historialAsistencia.filter((record) =>
+        (selectedYear === 'general' || Number(record.year) === Number(selectedYear))
+        && (selectedSubject === 'general' || record.subject === selectedSubject)
+      );
+      const startInput = document.getElementById('attendanceHistoryStartDate').value;
+      const endInput = document.getElementById('attendanceHistoryEndDate').value;
+      let startDate = startInput;
+      let endDate = endInput;
+
+      if (!startDate || !endDate) {
+        const validDates = summaryScope
+          .map((record) => String(record.date || '').trim())
+          .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+          .sort();
+        if (!startDate) startDate = validDates[0] || '';
+        if (!endDate) endDate = validDates[validDates.length - 1] || '';
+      }
+
+      const workingDates = [];
+      if (startDate && endDate) {
+        const cursor = new Date(`${startDate}T12:00:00`);
+        const finalDate = new Date(`${endDate}T12:00:00`);
+        for (; cursor <= finalDate; cursor.setDate(cursor.getDate() + 1)) {
+          const day = cursor.getDay();
+          if (day !== 0 && day !== 6) {
+            const year = cursor.getFullYear();
+            const month = String(cursor.getMonth() + 1).padStart(2, '0');
+            const date = String(cursor.getDate()).padStart(2, '0');
+            workingDates.push(`${year}-${month}-${date}`);
+          }
+        }
+      }
+
       const summary = new Map();
-      records.forEach((record) => {
+      summaryScope.forEach((record) => {
         const teacher = String(record.marked_by || 'No registrado').trim() || 'No registrado';
         if (!summary.has(teacher)) {
           summary.set(teacher, {
@@ -915,6 +951,8 @@
       [...summary.entries()]
         .sort((a, b) => b[1].registros - a[1].registros || a[0].localeCompare(b[0], 'es'))
         .forEach(([teacher, item]) => {
+          const loadedWorkingDates = item.dias;
+          const workingDaysWithoutLoad = workingDates.filter((date) => !loadedWorkingDates.has(date)).length;
           const row = document.createElement('tr');
           const values = [
             teacher,
@@ -923,12 +961,14 @@
             item.asistencias,
             item.inasistencias,
             [...item.dias].filter(Boolean).length,
+            workingDaysWithoutLoad,
           ];
           values.forEach((value, index) => {
             const cell = document.createElement('td');
             cell.textContent = String(value);
             if (index === 3) cell.style.color = 'var(--success)';
             if (index === 4) cell.style.color = 'var(--danger)';
+            if (index === 6) cell.style.color = 'var(--danger)';
             if (index === 1 || index === 2) cell.style.fontWeight = 'bold';
             row.appendChild(cell);
           });
@@ -938,7 +978,7 @@
       if (!summary.size) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 6;
+        cell.colSpan = 7;
         cell.textContent = 'No hay registros que coincidan con los filtros seleccionados.';
         row.appendChild(cell);
         body.appendChild(row);
