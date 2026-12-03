@@ -115,7 +115,7 @@
     .teacher-summary-card td { text-align: center; }
     .teacher-summary-card th:first-child,
     .teacher-summary-card td:first-child { text-align: left; }
-    .teacher-missing-dates table { min-width: 460px; }
+    .teacher-missing-dates table { min-width: 620px; }
     .teacher-missing-dates td:last-child { white-space: normal; }
     .summary-active { background: #24364b !important; }
 
@@ -365,11 +365,11 @@
       <div class="history-filters">
         <div class="filter-group">
           <label for="attendanceHistoryStartDate"><strong>Desde:</strong></label>
-          <input type="date" id="attendanceHistoryStartDate" onchange="filtrarHistorialPorFecha()">
+          <input type="date" id="attendanceHistoryStartDate" min="2026-10-13" value="2026-10-13" onchange="filtrarHistorialPorFecha()">
         </div>
         <div class="filter-group">
           <label for="attendanceHistoryEndDate"><strong>Hasta:</strong></label>
-          <input type="date" id="attendanceHistoryEndDate" onchange="filtrarHistorialPorFecha()">
+          <input type="date" id="attendanceHistoryEndDate" min="2026-10-13" onchange="filtrarHistorialPorFecha()">
         </div>
         <div class="filter-group">
           <label><strong>Rango rápido:</strong></label>
@@ -418,14 +418,16 @@
           </div>
         </div>
         <p style="margin: 0 0 10px; color: #666; font-size: 13px;">
-          Días sin carga = fechas con actividad de asistencia en el período que coinciden con el horario del profesor y en las que no registró ninguna materia ni año.
+          Se revisa cada fecha activa desde el 13/10/2026 según el horario: una carga esperada corresponde a un año y una materia. Se marca faltante si el profesor no registró esa combinación; cargar otras materias o años no la reemplaza.
         </p>
         <div id="teacherMissingDatesPanel" class="teacher-missing-dates hidden" style="overflow-x: auto; margin: 12px 0;">
           <table>
             <thead>
               <tr>
                 <th>Profesor</th>
-                <th>Fechas sin carga</th>
+                <th>Fecha</th>
+                <th>Año</th>
+                <th>Materia sin carga</th>
               </tr>
             </thead>
             <tbody id="teacherMissingDatesBody"></tbody>
@@ -440,8 +442,9 @@
                 <th>Registros</th>
                 <th>Asistencias</th>
                 <th>Inasistencias</th>
-                <th>Días cargados</th>
-                <th>Días sin carga</th>
+                <th>Clases programadas</th>
+                <th>Clases cargadas</th>
+                <th>Clases sin carga</th>
               </tr>
             </thead>
             <tbody id="teacherSummaryBody"></tbody>
@@ -488,20 +491,111 @@
     let resumenProfesoresActivo = false;
     const HOURS_PER_CLASS = 2;
     const HISTORY_INITIAL_LIMIT = 5;
+    const TEACHER_ATTENDANCE_START_DATE = '2026-10-13';
     const TEACHER_ATTENDANCE_SCHEDULES = [
-      { label: 'Prof: Ricardo', names: ['ricardo'], days: [1, 4] },
-      { label: 'Prof: Tibisay', names: ['tibisay'], days: [1, 4] },
-      { label: 'Prof: Lidis', names: ['lidis'], days: [1, 4] },
-      { label: 'Prof: Yoxelith', names: ['yoxelith'], days: [1, 2, 3] },
-      { label: 'Prof: Alexis', names: ['alexis'], days: [2, 3, 5] },
-      { label: 'Prof: Johana', names: ['johana', 'jhoanna'], days: [2, 3] },
-      { label: 'Prof: Nancy', names: ['nancy'], days: [1, 3, 4] },
-      { label: 'Prof: Yudisay', names: ['yudisay'], days: [2, 3, 4, 5] },
-      { label: 'Prof: Miriam', names: ['miriam'], days: [2, 3, 4] },
-      { label: 'Prof: Oriana', names: ['oriana'], days: [3] },
-      { label: 'Prof: Andy', names: ['andy'], days: [1, 2, 3, 4] },
-      { label: 'Prof: Leidy', names: ['leidy'], days: [2, 5] },
-      { label: 'Prof: Lenis', names: ['lenis', 'lenys'], days: [1, 4] },
+      {
+        label: 'Prof: Ricardo', names: ['ricardo'], lessons: [
+          { year: 1, subject: 'educacion-fisica', days: [1] },
+          { year: 2, subject: 'educacion-fisica', days: [4] },
+          { year: 3, subject: 'educacion-fisica', days: [1] },
+          { year: 4, subject: 'formacion-soberania', days: [1] },
+          { year: 4, subject: 'educacion-fisica', days: [4] },
+          { year: 5, subject: 'formacion-soberania', days: [1] },
+          { year: 5, subject: 'educacion-fisica', days: [4] },
+        ],
+      },
+      {
+        label: 'Prof: Tibisay', names: ['tibisay'], lessons: [
+          { year: 1, subject: 'matematicas', days: [1, 4] },
+          { year: 2, subject: 'matematicas', days: [1, 4] },
+        ],
+      },
+      {
+        label: 'Prof: Lidis', names: ['lidis'], lessons: [
+          { year: 1, subject: 'ingles', days: [1, 4] },
+          { year: 2, subject: 'ingles', days: [1, 4] },
+        ],
+      },
+      {
+        label: 'Prof: Yoxelith', names: ['yoxelith'], lessons: [
+          { year: 1, subject: 'ciencias-naturales', days: [1, 3] },
+          { year: 2, subject: 'ciencias-naturales', days: [1, 3] },
+          { year: 3, subject: 'biologia', days: [1, 3] },
+          { year: 4, subject: 'biologia', days: [1, 2] },
+        ],
+      },
+      {
+        label: 'Prof: Alexis', names: ['alexis'], lessons: [
+          { year: 1, subject: 'ghc', days: [2, 3] },
+          { year: 2, subject: 'ghc', days: [2, 3] },
+          { year: 3, subject: 'ghc', days: [2, 5] },
+          { year: 4, subject: 'ghc', days: [3, 5] },
+          { year: 5, subject: 'ghc', days: [2, 5] },
+        ],
+      },
+      {
+        label: 'Prof: Johana', names: ['johana', 'jhoanna'], lessons: [
+          { year: 1, subject: 'crp', days: [2, 3] },
+          { year: 2, subject: 'crp', days: [2, 3] },
+          { year: 3, subject: 'frances', days: [3] },
+          { year: 4, subject: 'crp', days: [2] },
+          { year: 5, subject: 'crp', days: [3] },
+        ],
+      },
+      {
+        label: 'Prof: Nancy', names: ['nancy'], lessons: [
+          { year: 5, subject: 'biologia', days: [1, 3] },
+          { year: 5, subject: 'ciencias-tierra', days: [4] },
+        ],
+      },
+      {
+        label: 'Prof: Yudisay', names: ['yudisay'], lessons: [
+          { year: 1, subject: 'castellano', days: [2, 4] },
+          { year: 2, subject: 'castellano', days: [2, 4] },
+          { year: 3, subject: 'castellano', days: [2, 5] },
+          { year: 4, subject: 'castellano', days: [3, 5] },
+          { year: 5, subject: 'castellano', days: [2, 5] },
+        ],
+      },
+      {
+        label: 'Prof: Miriam', names: ['miriam'], lessons: [
+          { year: 1, subject: 'orientacion-convivencia', days: [2] },
+          { year: 2, subject: 'orientacion-convivencia', days: [2] },
+          { year: 3, subject: 'orientacion-convivencia', days: [3] },
+          { year: 4, subject: 'orientacion-convivencia', days: [3] },
+          { year: 5, subject: 'orientacion-convivencia', days: [3] },
+        ],
+      },
+      {
+        label: 'Prof: Oriana', names: ['oriana'], lessons: [
+          { year: 1, subject: 'arte-patrimonio', days: [3] },
+          { year: 2, subject: 'arte-patrimonio', days: [3] },
+        ],
+      },
+      {
+        label: 'Prof: Andy', names: ['andy'], lessons: [
+          { year: 3, subject: 'matematica', days: [1, 3] },
+          { year: 3, subject: 'fisica', days: [2, 4] },
+          { year: 4, subject: 'matematica', days: [1, 3] },
+          { year: 4, subject: 'fisica', days: [2, 4] },
+          { year: 5, subject: 'matematica', days: [1, 3] },
+          { year: 5, subject: 'fisica', days: [2, 4] },
+        ],
+      },
+      {
+        label: 'Prof: Leidy', names: ['leidy'], lessons: [
+          { year: 3, subject: 'quimica', days: [2, 5] },
+          { year: 4, subject: 'quimica', days: [2, 5] },
+          { year: 5, subject: 'quimica', days: [2, 5] },
+        ],
+      },
+      {
+        label: 'Prof: Lenis', names: ['lenis', 'lenys'], lessons: [
+          { year: 3, subject: 'ingles', days: [1, 4] },
+          { year: 4, subject: 'ingles', days: [1, 4] },
+          { year: 5, subject: 'ingles', days: [1, 4] },
+        ],
+      },
     ];
     const normalizeAuditActorName = (name) => String(name || '')
       .normalize('NFD')
@@ -524,7 +618,7 @@
       1: [{ id: 'matematicas', label: 'Matemáticas' }, { id: 'castellano', label: 'Castellano' }, { id: 'ingles', label: 'Inglés' }, { id: 'frances', label: 'Francés' }, { id: 'educacion-fisica', label: 'Educación Física' }, { id: 'arte-patrimonio', label: 'Arte y Patrimonio' }, { id: 'ciencias-naturales', label: 'Ciencias Naturales' }, { id: 'ghc', label: 'GHC' }, { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'crp', label: 'CRP' }],
       2: [{ id: 'matematicas', label: 'Matemáticas' }, { id: 'castellano', label: 'Castellano' }, { id: 'ingles', label: 'Inglés' }, { id: 'frances', label: 'Francés' }, { id: 'educacion-fisica', label: 'Educación Física' }, { id: 'arte-patrimonio', label: 'Arte y Patrimonio' }, { id: 'ciencias-naturales', label: 'Ciencias Naturales' }, { id: 'ghc', label: 'GHC' }, { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'crp', label: 'CRP' }],
       3: [{ id: 'castellano', label: 'Castellano' }, { id: 'ingles', label: 'Inglés' }, { id: 'matematica', label: 'Matemática' }, { id: 'educacion-fisica', label: 'Educación Física' }, { id: 'fisica', label: 'Física' }, { id: 'quimica', label: 'Química' }, { id: 'biologia', label: 'Biología' }, { id: 'ghc', label: 'GHC' }, { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'frances', label: 'Francés' }, { id: 'crp', label: 'CRP' }],
-      4: [{ id: 'castellano', label: 'Castellano' }, { id: 'ingles', label: 'Inglés' }, { id: 'matematica', label: 'Matemática' }, { id: 'educacion-fisica', label: 'Educación Física' }, { id: 'fisica', label: 'Física' }, { id: 'quimica', label: 'Química' }, { id: 'biologia', label: 'Biología' }, { id: 'ghc', label: 'GHC' }, { id: 'formacion-soberania', label: 'Formación para la Soberanía' }, { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'frances', label: 'Francés' }],
+      4: [{ id: 'castellano', label: 'Castellano' }, { id: 'ingles', label: 'Inglés' }, { id: 'matematica', label: 'Matemática' }, { id: 'educacion-fisica', label: 'Educación Física' }, { id: 'fisica', label: 'Física' }, { id: 'quimica', label: 'Química' }, { id: 'biologia', label: 'Biología' }, { id: 'ghc', label: 'GHC' }, { id: 'formacion-soberania', label: 'Formación para la Soberanía' }, { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'frances', label: 'Francés' }, { id: 'crp', label: 'CRP' }],
       5: [{ id: 'castellano', label: 'Castellano' }, { id: 'ingles', label: 'Inglés' }, { id: 'matematica', label: 'Matemática' }, { id: 'educacion-fisica', label: 'Educación Física' }, { id: 'fisica', label: 'Física' }, { id: 'quimica', label: 'Química' }, { id: 'biologia', label: 'Biología' }, { id: 'ciencias-tierra', label: 'Ciencias de la Tierra' }, { id: 'ghc', label: 'GHC' }, { id: 'frances', label: 'Francés' }, { id: 'formacion-soberania', label: 'Formación para la Soberanía' }, { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'crp', label: 'CRP' }],
     };
 
@@ -807,6 +901,9 @@
       const endInput = document.getElementById('attendanceHistoryEndDate');
       if (startDate !== undefined) startInput.value = startDate;
       if (endDate !== undefined) endInput.value = endDate;
+      if (!startInput.value || startInput.value < TEACHER_ATTENDANCE_START_DATE) {
+        startInput.value = TEACHER_ATTENDANCE_START_DATE;
+      }
       startDate = startInput.value;
       endDate = endInput.value;
       const params = new URLSearchParams();
@@ -951,15 +1048,16 @@
       );
       const startInput = document.getElementById('attendanceHistoryStartDate').value;
       const endInput = document.getElementById('attendanceHistoryEndDate').value;
-      let startDate = startInput;
+      let startDate = startInput && startInput > TEACHER_ATTENDANCE_START_DATE
+        ? startInput
+        : TEACHER_ATTENDANCE_START_DATE;
       let endDate = endInput;
 
-      if (!startDate || !endDate) {
+      if (!endDate) {
         const validDates = historialAsistencia
           .map((record) => String(record.date || '').trim())
           .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
           .sort();
-        if (!startDate) startDate = validDates[0] || '';
         if (!endDate) endDate = validDates[validDates.length - 1] || '';
       }
 
@@ -982,18 +1080,41 @@
           .map((record) => String(record.date || '').trim())
           .filter(Boolean)
       );
-      const teacherLoadedDates = new Map();
+      const teacherLoadedClasses = new Map();
       historialAsistencia.forEach((record) => {
         const teacher = String(record.marked_by || 'No registrado').trim() || 'No registrado';
         const normalizedTeacher = normalizeAuditActorName(teacher);
         const schedule = TEACHER_ATTENDANCE_SCHEDULES.find(({ names }) =>
           names.some((name) => normalizedTeacher.includes(name))
         );
-        const summaryName = schedule ? schedule.label : teacher;
+        if (!schedule) return;
         const date = String(record.date || '').trim();
-        if (!date) return;
-        if (!teacherLoadedDates.has(summaryName)) teacherLoadedDates.set(summaryName, new Set());
-        teacherLoadedDates.get(summaryName).add(date);
+        const year = Number(record.year);
+        const subject = String(record.subject || '').trim().toLowerCase();
+        if (!date || !Number.isInteger(year) || !subject) return;
+        if (!teacherLoadedClasses.has(schedule.label)) teacherLoadedClasses.set(schedule.label, new Set());
+        teacherLoadedClasses.get(schedule.label).add([date, year, subject].join('|'));
+      });
+
+      const expectedClassesByTeacher = new Map(
+        TEACHER_ATTENDANCE_SCHEDULES.map(({ label }) => [label, new Map()])
+      );
+      workingDates.forEach((date) => {
+        if (!activeAttendanceDates.has(date)) return;
+        const day = new Date(`${date}T12:00:00`).getDay();
+        TEACHER_ATTENDANCE_SCHEDULES.forEach((schedule) => {
+          schedule.lessons.forEach((lesson) => {
+            if (!lesson.days.includes(day)
+              || (selectedYear !== 'general' && lesson.year !== Number(selectedYear))
+              || (selectedSubject !== 'general' && lesson.subject !== selectedSubject)) return;
+            const key = [date, lesson.year, lesson.subject].join('|');
+            expectedClassesByTeacher.get(schedule.label).set(key, {
+              date,
+              year: lesson.year,
+              subject: lesson.subject,
+            });
+          });
+        });
       });
 
       const summary = new Map(TEACHER_ATTENDANCE_SCHEDULES.map(({ label }) => [
@@ -1038,13 +1159,15 @@
           const schedule = TEACHER_ATTENDANCE_SCHEDULES.find(({ names }) =>
             names.some((name) => normalizedTeacher.includes(name))
           );
-          const expectedDates = schedule
-            ? workingDates.filter((date) => activeAttendanceDates.has(date)
-              && schedule.days.includes(new Date(`${date}T12:00:00`).getDay()))
-            : [];
-          const loadedDates = teacherLoadedDates.get(teacher) || new Set();
-          const loadedExpectedDates = expectedDates.filter((date) => loadedDates.has(date));
-          const missingDates = expectedDates.filter((date) => !loadedDates.has(date));
+          const expectedClasses = schedule
+            ? expectedClassesByTeacher.get(schedule.label)
+            : new Map();
+          const loadedClasses = schedule
+            ? teacherLoadedClasses.get(schedule.label) || new Set()
+            : new Set();
+          const missingClasses = [...expectedClasses.entries()]
+            .filter(([key]) => !loadedClasses.has(key))
+            .map(([, lesson]) => lesson);
           const row = document.createElement('tr');
           const values = [
             teacher,
@@ -1052,37 +1175,54 @@
             item.registros,
             item.asistencias,
             item.inasistencias,
-            schedule ? loadedExpectedDates.length : loadedDates.size,
-            schedule ? missingDates.length : '—',
+            schedule ? expectedClasses.size : '—',
+            schedule ? expectedClasses.size - missingClasses.length : '—',
+            schedule ? missingClasses.length : '—',
           ];
           values.forEach((value, index) => {
             const cell = document.createElement('td');
             cell.textContent = String(value);
             if (index === 3) cell.style.color = 'var(--success)';
             if (index === 4) cell.style.color = 'var(--danger)';
-            if (index === 6 && missingDates.length) cell.style.color = 'var(--danger)';
+            if (index === 7 && missingClasses.length) cell.style.color = 'var(--danger)';
             if (index === 1 || index === 2) cell.style.fontWeight = 'bold';
             row.appendChild(cell);
           });
           body.appendChild(row);
 
-          const missingDatesRow = document.createElement('tr');
-          const teacherCell = document.createElement('td');
-          teacherCell.textContent = teacher;
-          const datesCell = document.createElement('td');
-          datesCell.textContent = schedule
-            ? missingDates.map((date) => new Date(`${date}T12:00:00`).toLocaleDateString('es-VE'))
-              .join(', ') || 'Ninguno'
-            : 'Horario no configurado';
-          if (missingDates.length) datesCell.style.color = 'var(--danger)';
-          missingDatesRow.append(teacherCell, datesCell);
-          missingDatesBody.appendChild(missingDatesRow);
+          const missingClassesToShow = schedule
+            ? missingClasses.length
+              ? missingClasses
+              : [{ date: 'Ninguna', year: '', subject: '' }]
+            : [{ date: 'Horario no configurado', year: '', subject: '' }];
+          missingClassesToShow.forEach((lesson) => {
+            const missingClassRow = document.createElement('tr');
+            const values = [
+              teacher,
+              lesson.date === 'Ninguna' || lesson.date === 'Horario no configurado'
+                ? lesson.date
+                : new Date(`${lesson.date}T12:00:00`).toLocaleDateString('es-VE'),
+              lesson.year ? `${lesson.year}°` : '—',
+              lesson.subject
+                ? SUBJECTS_BY_YEAR[lesson.year]?.find(({ id }) => id === lesson.subject)?.label || lesson.subject
+                : '—',
+            ];
+            values.forEach((value) => {
+              const cell = document.createElement('td');
+              cell.textContent = value;
+              if (lesson.date !== 'Ninguna' && lesson.date !== 'Horario no configurado') {
+                cell.style.color = 'var(--danger)';
+              }
+              missingClassRow.appendChild(cell);
+            });
+            missingDatesBody.appendChild(missingClassRow);
+          });
         });
 
       if (!summary.size) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 7;
+        cell.colSpan = 8;
         cell.textContent = 'No hay registros que coincidan con los filtros seleccionados.';
         row.appendChild(cell);
         body.appendChild(row);
@@ -1105,7 +1245,7 @@
       const button = document.getElementById('teacherSummaryPdfButton');
       const rows = [...document.querySelectorAll('#teacherSummaryBody tr')]
         .map((row) => [...row.cells].map((cell) => cell.textContent.trim()))
-        .filter((row) => row.length === 7);
+        .filter((row) => row.length === 8);
       if (!rows.length) {
         window.alert('No hay datos del resumen para descargar.');
         return;
@@ -1120,15 +1260,16 @@
         const margin = 10;
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
-        const columnWidths = [50, 37, 35, 38, 38, 38, 41];
+        const columnWidths = [40, 30, 30, 32, 32, 37, 37, 39];
         const headers = [
           'Profesor',
           'Cargas\\núnicas',
           'Registros',
           'Asistencias',
           'Inasistencias',
-          'Días\\ncargados',
-          'Días sin\\ncarga',
+          'Clases\\nprogramadas',
+          'Clases\\ncargadas',
+          'Clases sin\\ncarga',
         ];
         let y = 12;
 
@@ -1202,6 +1343,72 @@
           y += rowHeight;
         });
 
+        const missingRows = [...document.querySelectorAll('#teacherMissingDatesBody tr')]
+          .map((row) => [...row.cells].map((cell) => cell.textContent.trim()))
+          .filter((row) => row.length === 4 && row[1] !== 'Ninguna' && row[1] !== 'Horario no configurado');
+        if (missingRows.length) {
+          const detailColumnWidths = [75, 55, 30, 85];
+          const detailHeaders = ['Profesor', 'Fecha', 'Año', 'Materia sin carga'];
+          const drawMissingTableHeader = () => {
+            let x = margin;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8);
+            doc.setFillColor(238, 242, 247);
+            doc.setDrawColor(190, 198, 208);
+            detailHeaders.forEach((header, index) => {
+              const width = detailColumnWidths[index];
+              doc.rect(x, y, width, 13, 'FD');
+              doc.text(header, index === 0 || index === 3 ? x + 2 : x + width / 2, y + 7, {
+                align: index === 0 || index === 3 ? 'left' : 'center',
+              });
+              x += width;
+            });
+            y += 13;
+          };
+
+          if (y + 28 > pageHeight - 12) {
+            doc.addPage();
+            y = 12;
+          }
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(11);
+          doc.text('Detalle de clases sin carga', margin, y + 5);
+          y += 9;
+          drawMissingTableHeader();
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setDrawColor(210, 216, 224);
+          missingRows.forEach((row, rowIndex) => {
+            const wrappedValues = row.map((value, index) =>
+              doc.splitTextToSize(value || '-', detailColumnWidths[index] - 4)
+            );
+            const rowHeight = Math.max(9, ...wrappedValues.map((lines) => lines.length * 3.5 + 4));
+            if (y + rowHeight > pageHeight - 12) {
+              doc.addPage();
+              y = 12;
+              drawMissingTableHeader();
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(8);
+              doc.setDrawColor(210, 216, 224);
+            }
+
+            let x = margin;
+            row.forEach((value, index) => {
+              const width = detailColumnWidths[index];
+              if (rowIndex % 2 === 1) {
+                doc.setFillColor(248, 250, 252);
+                doc.rect(x, y, width, rowHeight, 'F');
+              }
+              doc.rect(x, y, width, rowHeight, 'S');
+              doc.text(wrappedValues[index], index === 0 || index === 3 ? x + 2 : x + width / 2, y + 4, {
+                align: index === 0 || index === 3 ? 'left' : 'center',
+              });
+              x += width;
+            });
+            y += rowHeight;
+          });
+        }
+
         const totalPages = doc.internal.getNumberOfPages();
         for (let page = 1; page <= totalPages; page += 1) {
           doc.setPage(page);
@@ -1266,7 +1473,7 @@
         startInput.value = localDate(new Date(today.getFullYear(), today.getMonth(), 1));
         endInput.value = localDate(new Date(today.getFullYear(), today.getMonth() + 1, 0));
       } else {
-        startInput.value = '';
+        startInput.value = TEACHER_ATTENDANCE_START_DATE;
         endInput.value = '';
       }
 

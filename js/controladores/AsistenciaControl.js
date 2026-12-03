@@ -71,6 +71,7 @@ const SUBJECTS_BY_YEAR = {
     { id: 'formacion-soberania', label: 'Formación para la Soberanía' },
     { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' },
     { id: 'frances', label: 'Francés' },
+    { id: 'crp', label: 'CRP' },
   ],
   5: [
     { id: 'castellano', label: 'Castellano' },
