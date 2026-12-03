@@ -418,7 +418,7 @@
           </div>
         </div>
         <p style="margin: 0 0 10px; color: #666; font-size: 13px;">
-          Se revisa cada fecha activa desde el 13/10/2026 según el horario: una carga esperada corresponde a un año y una materia. Se marca faltante si el profesor no registró esa combinación; cargar otras materias o años no la reemplaza.
+          Se revisa cada fecha activa desde el 13/10/2026 según el horario: una carga esperada corresponde a un año y una materia. Cuenta como cargada si existe asistencia para esa fecha, año y materia, aunque el registro figure como “No registrado”.
         </p>
         <div id="teacherMissingDatesPanel" class="teacher-missing-dates hidden" style="overflow-x: auto; margin: 12px 0;">
           <table>
@@ -1080,20 +1080,13 @@
           .map((record) => String(record.date || '').trim())
           .filter(Boolean)
       );
-      const teacherLoadedClasses = new Map();
+      const loadedClasses = new Set();
       historialAsistencia.forEach((record) => {
-        const teacher = String(record.marked_by || 'No registrado').trim() || 'No registrado';
-        const normalizedTeacher = normalizeAuditActorName(teacher);
-        const schedule = TEACHER_ATTENDANCE_SCHEDULES.find(({ names }) =>
-          names.some((name) => normalizedTeacher.includes(name))
-        );
-        if (!schedule) return;
         const date = String(record.date || '').trim();
         const year = Number(record.year);
         const subject = String(record.subject || '').trim().toLowerCase();
         if (!date || !Number.isInteger(year) || !subject) return;
-        if (!teacherLoadedClasses.has(schedule.label)) teacherLoadedClasses.set(schedule.label, new Set());
-        teacherLoadedClasses.get(schedule.label).add([date, year, subject].join('|'));
+        loadedClasses.add([date, year, subject].join('|'));
       });
 
       const expectedClassesByTeacher = new Map(
@@ -1162,9 +1155,6 @@
           const expectedClasses = schedule
             ? expectedClassesByTeacher.get(schedule.label)
             : new Map();
-          const loadedClasses = schedule
-            ? teacherLoadedClasses.get(schedule.label) || new Set()
-            : new Set();
           const missingClasses = [...expectedClasses.entries()]
             .filter(([key]) => !loadedClasses.has(key))
             .map(([, lesson]) => lesson);
