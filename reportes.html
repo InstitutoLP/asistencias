@@ -405,14 +405,17 @@
       <div id="teacherSummaryCard" class="teacher-summary-card hidden">
         <div class="teacher-summary-heading">
           <h4 style="margin: 0 0 10px;">Resumen de cargas por profesor</h4>
-          <button
-            id="teacherMissingDatesToggle"
-            type="button"
-            class="btn btn-secondary"
-            aria-expanded="false"
-            aria-controls="teacherMissingDatesPanel"
-            onclick="alternarFechasSinCarga()"
-          >Ver fechas sin carga</button>
+          <div class="history-date-actions">
+            <button
+              id="teacherMissingDatesToggle"
+              type="button"
+              class="btn btn-secondary"
+              aria-expanded="false"
+              aria-controls="teacherMissingDatesPanel"
+              onclick="alternarFechasSinCarga()"
+            >Ver fechas sin carga</button>
+            <button id="teacherSummaryPdfButton" type="button" class="btn btn-secondary" onclick="descargarResumenProfesoresPDF()">Descargar PDF</button>
+          </div>
         </div>
         <div id="teacherMissingDatesPanel" class="teacher-missing-dates hidden" style="overflow-x: auto; margin: 12px 0;">
           <table>
@@ -471,6 +474,7 @@
 
   <script src="/js/config/app-config.js"></script>
   <script src="/js/config/attendance-calculations.js"></script>
+  <script src="/js/config/external-libraries.js"></script>
   <script>
     let chartGeneral = null;
     let chartTopFaltas = null;
@@ -1072,6 +1076,127 @@
       button.setAttribute('aria-expanded', String(!expanded));
       button.textContent = expanded ? 'Ver fechas sin carga' : 'Ocultar fechas sin carga';
       panel.classList.toggle('hidden', expanded);
+    }
+
+    async function descargarResumenProfesoresPDF() {
+      if (!puedeVerRegistroCambios) return;
+
+      const button = document.getElementById('teacherSummaryPdfButton');
+      const rows = [...document.querySelectorAll('#teacherSummaryBody tr')]
+        .map((row) => [...row.cells].map((cell) => cell.textContent.trim()))
+        .filter((row) => row.length === 7);
+      if (!rows.length) {
+        window.alert('No hay datos del resumen para descargar.');
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = 'Generando PDF...';
+      try {
+        await window.loadExternalLibrary('jsPdf');
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+        const margin = 10;
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const pageHeight = doc.internal.pageSize.getHeight();
+        const columnWidths = [50, 37, 35, 38, 38, 38, 41];
+        const headers = [
+          'Profesor',
+          'Cargas\\núnicas',
+          'Registros',
+          'Asistencias',
+          'Inasistencias',
+          'Días\\ncargados',
+          'Días sin\\ncarga',
+        ];
+        let y = 12;
+
+        const drawTableHeader = () => {
+          let x = margin;
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8);
+          doc.setFillColor(238, 242, 247);
+          doc.setDrawColor(190, 198, 208);
+          headers.forEach((header, index) => {
+            const width = columnWidths[index];
+            doc.rect(x, y, width, 13, 'FD');
+            doc.text(header.split('\\n'), index === 0 ? x + 2 : x + width / 2, y + 4.5, {
+              align: index === 0 ? 'left' : 'center',
+            });
+            x += width;
+          });
+          y += 13;
+        };
+
+        const drawPageHeading = () => {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(15);
+          doc.text('Resumen de cargas por profesor', margin, y);
+          y += 7;
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9);
+          const startDate = document.getElementById('attendanceHistoryStartDate').value;
+          const endDate = document.getElementById('attendanceHistoryEndDate').value;
+          const period = startDate || endDate
+            ? `${startDate ? formatDate(startDate) : 'Inicio'} - ${endDate ? formatDate(endDate) : 'Hoy'}`
+            : 'Todo el historial disponible';
+          const year = document.getElementById('attendanceHistoryYear').selectedOptions[0].textContent;
+          const subject = document.getElementById('attendanceHistorySubject').selectedOptions[0].textContent;
+          doc.text(`Periodo: ${period} | Año: ${year} | Materia: ${subject}`, margin, y);
+          y += 7;
+          drawTableHeader();
+        };
+
+        drawPageHeading();
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setDrawColor(210, 216, 224);
+        rows.forEach((row, rowIndex) => {
+          const wrappedValues = row.map((value, index) =>
+            doc.splitTextToSize(value || '-', columnWidths[index] - 4)
+          );
+          const rowHeight = Math.max(9, ...wrappedValues.map((lines) => lines.length * 3.5 + 4));
+          if (y + rowHeight > pageHeight - 12) {
+            doc.addPage();
+            y = 12;
+            drawPageHeading();
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setDrawColor(210, 216, 224);
+          }
+
+          let x = margin;
+          row.forEach((value, index) => {
+            const width = columnWidths[index];
+            if (rowIndex % 2 === 1) {
+              doc.setFillColor(248, 250, 252);
+              doc.rect(x, y, width, rowHeight, 'F');
+            }
+            doc.rect(x, y, width, rowHeight, 'S');
+            doc.text(wrappedValues[index], index === 0 ? x + 2 : x + width / 2, y + 4, {
+              align: index === 0 ? 'left' : 'center',
+            });
+            x += width;
+          });
+          y += rowHeight;
+        });
+
+        const totalPages = doc.internal.getNumberOfPages();
+        for (let page = 1; page <= totalPages; page += 1) {
+          doc.setPage(page);
+          doc.setFontSize(8);
+          doc.text(`Página ${page} de ${totalPages}`, pageWidth - margin, pageHeight - 5, { align: 'right' });
+        }
+
+        const fileDate = new Date().toISOString().slice(0, 10);
+        doc.save(`resumen-cargas-profesores-${fileDate}.pdf`);
+      } catch (error) {
+        console.error('No se pudo generar el PDF del resumen por profesor:', error);
+        window.alert(`No se pudo generar el PDF: ${error.message}`);
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Descargar PDF';
+      }
     }
 
     function alternarResumenProfesores() {
