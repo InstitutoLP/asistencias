@@ -96,6 +96,19 @@
     }
     .history-date-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .history-date-actions .btn { border-radius: 6px; }
+    .teacher-summary-card {
+      margin: 14px 0;
+      padding: 14px;
+      border: 1px solid #dbe4ef;
+      border-radius: 9px;
+      background: #f8fafc;
+    }
+    .teacher-summary-card table { min-width: 760px; }
+    .teacher-summary-card th,
+    .teacher-summary-card td { text-align: center; }
+    .teacher-summary-card th:first-child,
+    .teacher-summary-card td:first-child { text-align: left; }
+    .summary-active { background: #24364b !important; }
 
     .quick-ranges { display: flex; gap: 5px; margin-top: 5px; flex-wrap: wrap; }
 
@@ -375,9 +388,31 @@
             <option value="general">Todas las materias</option>
           </select>
         </div>
+        <div class="filter-group hidden" id="teacherSummaryFilter">
+          <label><strong>Vista:</strong></label>
+          <button id="teacherSummaryToggle" type="button" class="btn btn-secondary" onclick="alternarResumenProfesores()">Resumen por profesor</button>
+        </div>
+      </div>
+      <div id="teacherSummaryCard" class="teacher-summary-card hidden">
+        <h4 style="margin: 0 0 10px;">Resumen de cargas por profesor</h4>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Profesor</th>
+                <th>Cargas únicas</th>
+                <th>Registros</th>
+                <th>Asistencias</th>
+                <th>Inasistencias</th>
+                <th>Días cargados</th>
+              </tr>
+            </thead>
+            <tbody id="teacherSummaryBody"></tbody>
+          </table>
+        </div>
       </div>
       <p id="attendanceHistoryMessage" role="status" style="color: #666;">Cargando historial...</p>
-      <div style="overflow-x: auto;">
+      <div id="attendanceHistoryDetail" style="overflow-x: auto;">
         <table class="history-table">
           <thead>
             <tr>
@@ -412,6 +447,7 @@
     let historialAsistencia = [];
     let historialRequestId = 0;
     let historialExpandido = false;
+    let resumenProfesoresActivo = false;
     const HOURS_PER_CLASS = 2;
     const HISTORY_INITIAL_LIMIT = 5;
     const normalizeAuditActorName = (name) => String(name || '')
@@ -473,6 +509,9 @@
         document.getElementById('reportExitButton').textContent = 'Cerrar sesión';
       }
       actualizarFiltroMaterias();
+      if (puedeVerRegistroCambios) {
+        document.getElementById('teacherSummaryFilter').classList.remove('hidden');
+      }
       if (puedeVerRegistroCambios) {
         document.getElementById('auditLogCard').classList.remove('hidden');
         actualizarRegistroCambios();
@@ -764,6 +803,10 @@
           && (selectedSubject === 'general' || record.subject === selectedSubject)
           && searchableText.includes(query);
       });
+      if (resumenProfesoresActivo) {
+        renderizarResumenProfesores(records);
+        return;
+      }
       tbody.replaceChildren();
       const toggleButton = document.getElementById('attendanceHistoryToggle');
       toggleButton.classList.toggle('hidden', records.length <= HISTORY_INITIAL_LIMIT);
@@ -832,6 +875,87 @@
 
     function filtrarHistorialAsistencia() {
       historialExpandido = false;
+      renderizarHistorialAsistencia();
+    }
+
+    function renderizarResumenProfesores(records) {
+      const card = document.getElementById('teacherSummaryCard');
+      const body = document.getElementById('teacherSummaryBody');
+      const message = document.getElementById('attendanceHistoryMessage');
+      const detail = document.getElementById('attendanceHistoryDetail');
+      card.classList.remove('hidden');
+      detail.classList.add('hidden');
+      message.classList.add('hidden');
+      body.replaceChildren();
+
+      const summary = new Map();
+      records.forEach((record) => {
+        const teacher = String(record.marked_by || 'No registrado').trim() || 'No registrado';
+        if (!summary.has(teacher)) {
+          summary.set(teacher, {
+            registros: 0,
+            asistencias: 0,
+            inasistencias: 0,
+            cargas: new Set(),
+            dias: new Set(),
+          });
+        }
+        const item = summary.get(teacher);
+        item.registros += 1;
+        if (record.status === 'asistente') item.asistencias += 1;
+        if (record.status === 'inasistente') item.inasistencias += 1;
+        item.dias.add(String(record.date || '').trim());
+        item.cargas.add([
+          String(record.date || ''),
+          String(record.year || ''),
+          String(record.subject || ''),
+        ].join('|'));
+      });
+
+      [...summary.entries()]
+        .sort((a, b) => b[1].registros - a[1].registros || a[0].localeCompare(b[0], 'es'))
+        .forEach(([teacher, item]) => {
+          const row = document.createElement('tr');
+          const values = [
+            teacher,
+            item.cargas.size,
+            item.registros,
+            item.asistencias,
+            item.inasistencias,
+            [...item.dias].filter(Boolean).length,
+          ];
+          values.forEach((value, index) => {
+            const cell = document.createElement('td');
+            cell.textContent = String(value);
+            if (index === 3) cell.style.color = 'var(--success)';
+            if (index === 4) cell.style.color = 'var(--danger)';
+            if (index === 1 || index === 2) cell.style.fontWeight = 'bold';
+            row.appendChild(cell);
+          });
+          body.appendChild(row);
+        });
+
+      if (!summary.size) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 6;
+        cell.textContent = 'No hay registros que coincidan con los filtros seleccionados.';
+        row.appendChild(cell);
+        body.appendChild(row);
+      }
+    }
+
+    function alternarResumenProfesores() {
+      if (!puedeVerRegistroCambios) return;
+      resumenProfesoresActivo = !resumenProfesoresActivo;
+      const button = document.getElementById('teacherSummaryToggle');
+      button.textContent = resumenProfesoresActivo ? 'Ver historial detallado' : 'Resumen por profesor';
+      button.classList.toggle('summary-active', resumenProfesoresActivo);
+      document.getElementById('teacherSummaryCard').classList.toggle('hidden', !resumenProfesoresActivo);
+      document.getElementById('attendanceHistoryDetail').classList.toggle('hidden', resumenProfesoresActivo);
+      document.getElementById('attendanceHistoryToggle').classList.toggle('hidden',
+        resumenProfesoresActivo || document.querySelectorAll('#attendanceHistoryBody tr').length <= HISTORY_INITIAL_LIMIT);
+      document.getElementById('attendanceHistoryMessage').classList.toggle('hidden', resumenProfesoresActivo);
       renderizarHistorialAsistencia();
     }
 
