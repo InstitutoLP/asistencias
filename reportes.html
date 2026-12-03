@@ -406,6 +406,7 @@
                 <th>Inasistencias</th>
                 <th>Días cargados</th>
                 <th>Días sin carga</th>
+                <th>Fechas sin carga</th>
               </tr>
             </thead>
             <tbody id="teacherSummaryBody"></tbody>
@@ -451,6 +452,20 @@
     let resumenProfesoresActivo = false;
     const HOURS_PER_CLASS = 2;
     const HISTORY_INITIAL_LIMIT = 5;
+    const TEACHER_ATTENDANCE_SCHEDULES = [
+      { label: 'Prof: Ricardo', names: ['ricardo'], days: [1, 4] },
+      { label: 'Prof: Tibisay', names: ['tibisay'], days: [1, 4] },
+      { label: 'Prof: Lidis', names: ['lidis'], days: [1, 4] },
+      { label: 'Prof: Yoxelith', names: ['yoxelith'], days: [1, 2, 3] },
+      { label: 'Prof: Alexis', names: ['alexis'], days: [2, 3, 5] },
+      { label: 'Prof: Johana', names: ['johana', 'jhoanna'], days: [2, 3] },
+      { label: 'Prof: Yudisay', names: ['yudisay'], days: [2, 3, 4, 5] },
+      { label: 'Prof: Miriam', names: ['miriam'], days: [2, 3, 4] },
+      { label: 'Prof: Oriana', names: ['oriana'], days: [3] },
+      { label: 'Prof: Andy', names: ['andy'], days: [1, 2, 3, 4] },
+      { label: 'Prof: Leidy', names: ['leidy'], days: [2, 5] },
+      { label: 'Prof: Lenis', names: ['lenis', 'lenys'], days: [1, 4] },
+    ];
     const normalizeAuditActorName = (name) => String(name || '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -924,11 +939,25 @@
         }
       }
 
-      const summary = new Map();
+      const summary = new Map(TEACHER_ATTENDANCE_SCHEDULES.map(({ label }) => [
+        label,
+        {
+          registros: 0,
+          asistencias: 0,
+          inasistencias: 0,
+          cargas: new Set(),
+          dias: new Set(),
+        },
+      ]));
       summaryScope.forEach((record) => {
         const teacher = String(record.marked_by || 'No registrado').trim() || 'No registrado';
-        if (!summary.has(teacher)) {
-          summary.set(teacher, {
+        const normalizedTeacher = normalizeAuditActorName(teacher);
+        const schedule = TEACHER_ATTENDANCE_SCHEDULES.find(({ names }) =>
+          names.some((name) => normalizedTeacher.includes(name))
+        );
+        const summaryName = schedule ? schedule.label : teacher;
+        if (!summary.has(summaryName)) {
+          summary.set(summaryName, {
             registros: 0,
             asistencias: 0,
             inasistencias: 0,
@@ -936,7 +965,7 @@
             dias: new Set(),
           });
         }
-        const item = summary.get(teacher);
+        const item = summary.get(summaryName);
         item.registros += 1;
         if (record.status === 'asistente') item.asistencias += 1;
         if (record.status === 'inasistente') item.inasistencias += 1;
@@ -951,8 +980,14 @@
       [...summary.entries()]
         .sort((a, b) => b[1].registros - a[1].registros || a[0].localeCompare(b[0], 'es'))
         .forEach(([teacher, item]) => {
-          const loadedWorkingDates = item.dias;
-          const workingDaysWithoutLoad = workingDates.filter((date) => !loadedWorkingDates.has(date)).length;
+          const normalizedTeacher = normalizeAuditActorName(teacher);
+          const schedule = TEACHER_ATTENDANCE_SCHEDULES.find(({ names }) =>
+            names.some((name) => normalizedTeacher.includes(name))
+          );
+          const expectedDates = schedule
+            ? workingDates.filter((date) => schedule.days.includes(new Date(`${date}T12:00:00`).getDay()))
+            : [];
+          const missingDates = expectedDates.filter((date) => !item.dias.has(date));
           const row = document.createElement('tr');
           const values = [
             teacher,
@@ -961,14 +996,18 @@
             item.asistencias,
             item.inasistencias,
             [...item.dias].filter(Boolean).length,
-            workingDaysWithoutLoad,
+            schedule ? missingDates.length : '—',
+            schedule
+              ? missingDates.map((date) => new Date(`${date}T12:00:00`).toLocaleDateString('es-VE'))
+                .join(', ') || 'Ninguno'
+              : 'Horario no configurado',
           ];
           values.forEach((value, index) => {
             const cell = document.createElement('td');
             cell.textContent = String(value);
             if (index === 3) cell.style.color = 'var(--success)';
             if (index === 4) cell.style.color = 'var(--danger)';
-            if (index === 6) cell.style.color = 'var(--danger)';
+            if (index === 6 || (index === 7 && missingDates.length)) cell.style.color = 'var(--danger)';
             if (index === 1 || index === 2) cell.style.fontWeight = 'bold';
             row.appendChild(cell);
           });
@@ -978,7 +1017,7 @@
       if (!summary.size) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 7;
+        cell.colSpan = 8;
         cell.textContent = 'No hay registros que coincidan con los filtros seleccionados.';
         row.appendChild(cell);
         body.appendChild(row);
