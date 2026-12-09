@@ -514,9 +514,11 @@ const renderizarBoletaEstudiante = (estudiante) => {
   if (pendientesBody) {
     pendientesBody.replaceChildren();
     if (!matterPendingSubjects.length) {
-      const row = pendientesBody.insertRow();
-      for (let index = 0; index < 5; index += 1) {
-        row.insertCell().textContent = '\u00a0';
+      for (let rowIndex = 0; rowIndex < 2; rowIndex += 1) {
+        const row = pendientesBody.insertRow();
+        for (let cellIndex = 0; cellIndex < 5; cellIndex += 1) {
+          row.insertCell().textContent = '\u00a0';
+        }
       }
     } else {
       matterPendingSubjects.forEach((pendingSubject) => {
