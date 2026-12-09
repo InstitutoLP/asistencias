@@ -279,6 +279,7 @@ const obtenerUsuarioAutorizadoParaVistaAdministrativaBoleta = () => {
 };
 
 const puedeEditarPorcentajesAsistencia = (estudiante) => {
+  if (modoVistaAdministrativaBoleta) return false;
   const cedulaKey = obtenerClaveEstudiante(estudiante, 'cedula');
   return normalizarCedula(estudiante?.[cedulaKey] || estudiante?.cedula)
     === CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES
@@ -318,7 +319,7 @@ const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, ca
     return;
   }
   const porcentaje = override === null ? calculado : formatearPorcentajeManual(override);
-  if (period !== 'total' && esEstudianteConAsistenciaEditable(estudiante)) {
+  if (period !== 'total' && !modoVistaAdministrativaBoleta && esEstudianteConAsistenciaEditable(estudiante)) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'attendance-record-edit';
@@ -466,7 +467,11 @@ const renderizarBoletaEstudiante = (estudiante) => {
   const cancelButton = document.getElementById('cancelAttendancePercentageEdit');
   if (controls) controls.style.display = canEdit ? 'flex' : 'none';
   if (accessMessage) {
-    accessMessage.style.display = esEstudianteConAsistenciaEditable(estudiante) && !canEdit ? 'block' : 'none';
+    accessMessage.style.display = !modoVistaAdministrativaBoleta
+      && esEstudianteConAsistenciaEditable(estudiante)
+      && !canEdit
+      ? 'block'
+      : 'none';
     if (accessMessage.style.display !== 'none') {
       accessMessage.textContent = obtenerMensajeAccesoEdicionAsistencia();
     }
