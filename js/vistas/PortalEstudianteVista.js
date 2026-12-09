@@ -515,9 +515,9 @@ const renderizarBoletaEstudiante = (estudiante) => {
     pendientesBody.replaceChildren();
     if (!matterPendingSubjects.length) {
       const row = pendientesBody.insertRow();
-      const cell = row.insertCell();
-      cell.colSpan = 5;
-      cell.textContent = 'Sin materias pendientes registradas.';
+      for (let index = 0; index < 5; index += 1) {
+        row.insertCell();
+      }
     } else {
       matterPendingSubjects.forEach((pendingSubject) => {
         const row = pendientesBody.insertRow();
