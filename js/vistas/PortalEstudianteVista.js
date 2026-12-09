@@ -217,6 +217,27 @@ const formatearPorcentajeInasistencia = ({ absences, classes }) => (
   classes ? `${Number(((absences / classes) * 100).toFixed(1))}%` : '-'
 );
 
+const formatearPromedioPorcentajeInasistencia = (inasistencias, materias, periodo) => {
+  if (!materias.length) return '-';
+
+  let totalClases = 0;
+  const sumaPorcentajes = materias.reduce((total, subjectId) => {
+    const registros = inasistencias.bySubject[subjectId] || {};
+    const conteo = periodo === 'total'
+      ? Object.values(registros).reduce((sum, lapso) => ({
+        absences: sum.absences + lapso.absences,
+        classes: sum.classes + lapso.classes,
+      }), { absences: 0, classes: 0 })
+      : registros[periodo] || { absences: 0, classes: 0 };
+
+    totalClases += conteo.classes;
+    return total + (conteo.classes ? (conteo.absences / conteo.classes) * 100 : 0);
+  }, 0);
+
+  if (!totalClases) return '-';
+  return `${(sumaPorcentajes / materias.length).toFixed(2)}%`;
+};
+
 const obtenerPorcentajesAsistenciaOverride = (estudiante) => (
   estudiante?.attendance_percentage_overrides
   || estudiante?.attendancePercentageOverrides
@@ -393,6 +414,7 @@ const renderizarBoletaEstudiante = (estudiante) => {
   const year = Number(estudiante?.year);
   const materias = window.REPORT_SUBJECT_IDS_BY_YEAR[year] || [];
   const participacion = window.REPORT_PARTICIPATION_IDS_BY_YEAR[year] || [];
+  const materiasPromedioInasistencia = [...new Set([...materias, ...participacion])];
   const cuerpo = document.getElementById('tablaNotasBody');
   const pieTabla = document.getElementById('tablaNotasFooter');
   const filaPromedio = pieTabla?.querySelector('.row-promedio');
@@ -440,14 +462,10 @@ const renderizarBoletaEstudiante = (estudiante) => {
         estudiante,
         CLAVE_PORCENTAJES_ESTUDIANTE,
         period,
-        formatearPorcentajeInasistencia(inasistencias.totals[period]),
+        formatearPromedioPorcentajeInasistencia(inasistencias, materiasPromedioInasistencia, period),
       );
     }
   });
-  const totalInasistencias = Object.values(inasistencias.totals).reduce((total, period) => ({
-    absences: total.absences + period.absences,
-    classes: total.classes + period.classes,
-  }), { absences: 0, classes: 0 });
   const totalCell = document.getElementById('inasTotal');
   if (totalCell) {
     agregarCeldaPorcentajeAsistencia(
@@ -455,7 +473,7 @@ const renderizarBoletaEstudiante = (estudiante) => {
       estudiante,
       CLAVE_PORCENTAJES_ESTUDIANTE,
       'total',
-      formatearPorcentajeInasistencia(totalInasistencias),
+      formatearPromedioPorcentajeInasistencia(inasistencias, materiasPromedioInasistencia, 'total'),
     );
   }
 
