@@ -793,6 +793,11 @@ thead th {
   border-bottom: 1px solid rgba(255,255,255,0.04);
 }
 
+.control-study-boletas-table th,
+.control-study-boletas-table td {
+  color: #000000;
+}
+
 tbody tr { border-bottom: 1px solid rgba(255,255,255,0.03); }
 
 td { padding: 14px 12px; vertical-align: middle; color: var(--text); }

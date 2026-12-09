@@ -1345,7 +1345,7 @@ const actualizarVistaBoletasControlEstudio = () => {
   }
 
   const anoSeleccionado = document.getElementById('filtroAnoBoletasControlEstudio')?.value || '';
-  let html = `<table style="width:100%; border-collapse:collapse; margin-top:10px; color:#000000;">
+  let html = `<table class="control-study-boletas-table" style="width:100%; border-collapse:collapse; margin-top:10px; color:#000000;">
     <thead>
       <tr style="background:#f1f5f9; text-align:left;">
         <th style="padding:10px;">Año</th>
