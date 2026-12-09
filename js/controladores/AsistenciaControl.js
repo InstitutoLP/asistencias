@@ -110,11 +110,11 @@ const canViewStudentPersonalData = () => Boolean(currentUser?.esAdmin || current
 const canManageBoletas = () => Boolean(currentUser?.esAdmin || currentUser?.puedeGestionarBoletas);
 const canViewAdminStudentBoletas = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
-  return Boolean(currentUser && (name.includes('nestor') || currentUser.puedeGestionarBoletas === true));
+  return Boolean(currentUser && (name.includes('nestor') || name.includes('andy') || currentUser.puedeGestionarBoletas === true));
 };
 const canUseStudentBoletasModule = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
-  return Boolean(currentUser?.puedeGestionarBoletas === true && !name.includes('nestor'));
+  return Boolean(currentUser && name.includes('andy') && !name.includes('nestor'));
 };
 const canLoadStudentGrades = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);

@@ -269,7 +269,7 @@ const obtenerUsuarioAutorizadoParaVistaAdministrativaBoleta = () => {
     const session = window.getSupabaseAuthSession?.();
     const identity = normalizarTexto(`${user?.name || ''} ${user?.username || ''}`);
     return session?.access_token
-      && (user?.puedeGestionarBoletas === true || identity.includes('nestor'))
+      && (user?.puedeGestionarBoletas === true || identity.includes('nestor') || identity.includes('andy'))
       ? user
       : null;
   } catch (error) {
