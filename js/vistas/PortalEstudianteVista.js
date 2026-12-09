@@ -29,6 +29,7 @@ const PERIODOS_PAGO = [
 let datosEstudianteActual = null;
 let chartsInstancias = {};
 let boletaAutorizadaActual = false;
+let modoVistaAdministrativaBoleta = false;
 let materialesEstudianteYear = null;
 let modoEdicionPorcentajesAsistencia = false;
 let edicionRegistroAsistenciaActual = null;
@@ -258,6 +259,21 @@ const obtenerUsuarioAutorizadoParaEditarPorcentajes = () => {
       : null;
   } catch (error) {
     console.error('No se pudo consultar la sesión para editar porcentajes:', error);
+    return null;
+  }
+};
+
+const obtenerUsuarioAutorizadoParaVistaAdministrativaBoleta = () => {
+  try {
+    const user = JSON.parse(sessionStorage.getItem('activeUser') || 'null');
+    const session = window.getSupabaseAuthSession?.();
+    const identity = normalizarTexto(`${user?.name || ''} ${user?.username || ''}`);
+    return session?.access_token
+      && (user?.puedeGestionarBoletas === true || identity.includes('nestor'))
+      ? user
+      : null;
+  } catch (error) {
+    console.error('No se pudo consultar la sesión para ver la boleta administrativa:', error);
     return null;
   }
 };
@@ -1021,6 +1037,14 @@ const cargarEstudianteDesdeUrl = async () => {
     msjError.style.display = 'block';
   };
 
+  if (new URLSearchParams(window.location.search).get('vistaAdmin') === 'boleta') {
+    if (!obtenerUsuarioAutorizadoParaVistaAdministrativaBoleta()) {
+      mostrarError('⚠️ Esta vista de boleta está restringida a Néstor y Control de Estudio.');
+      return;
+    }
+    modoVistaAdministrativaBoleta = true;
+  }
+
   try {
     const estudianteSupabase = await obtenerEstudianteSupabasePorId(id);
     if (!estudianteSupabase) {
@@ -1043,7 +1067,7 @@ const cargarEstudianteDesdeUrl = async () => {
     boletaAutorizadaActual = await verificarAutorizacionBoleta(datosEstudianteActual);
     mostrarDashboard();
     await renderizarReciboEstudiante();
-    mostrarDocumento(boletaAutorizadaActual || puedeEditarPorcentajesAsistencia(datosEstudianteActual) ? 'boleta' : 'recibo');
+    mostrarDocumento(modoVistaAdministrativaBoleta || boletaAutorizadaActual || puedeEditarPorcentajesAsistencia(datosEstudianteActual) ? 'boleta' : 'recibo');
   } catch (error) {
     console.error('No se pudo cargar el estudiante desde el enlace:', error);
     mostrarError('❌ No se pudieron cargar los datos del estudiante.');
@@ -1123,7 +1147,9 @@ const mostrarDocumento = (documento) => {
   if (documento === 'recibo' && datosEstudianteActual) {
     renderizarReciboEstudiante();
   }
-  const puedeVerBoleta = boletaAutorizadaActual || puedeEditarPorcentajesAsistencia(datosEstudianteActual);
+  const puedeVerBoleta = modoVistaAdministrativaBoleta
+    || boletaAutorizadaActual
+    || puedeEditarPorcentajesAsistencia(datosEstudianteActual);
   const mostrarBoleta = documento === 'boleta' && puedeVerBoleta;
   const mostrarMaterial = documento === 'material';
   const mostrarRecibo = !mostrarBoleta && !mostrarMaterial;

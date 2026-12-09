@@ -108,6 +108,10 @@ const getAllowedYears = () => {
 const canManageStudents = () => Boolean(currentUser?.esAdmin || currentUser?.puedeAgregarEstudiantes);
 const canViewStudentPersonalData = () => Boolean(currentUser?.esAdmin || currentUser?.puedeVerDatosPersonales);
 const canManageBoletas = () => Boolean(currentUser?.esAdmin || currentUser?.puedeGestionarBoletas);
+const canViewAdminStudentBoletas = () => {
+  const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
+  return Boolean(currentUser && (name.includes('nestor') || currentUser.puedeGestionarBoletas === true));
+};
 const canLoadStudentGrades = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
   const isRestrictedTeacher = name.includes('nestor')
@@ -1380,6 +1384,24 @@ const autorizarBoletaEstudiante = async (studentId, year) => {
 };
 window.autorizarBoletaEstudiante = autorizarBoletaEstudiante;
 
+const verBoletaEstudiante = (studentId, year) => {
+  if (!canViewAdminStudentBoletas()) {
+    showToast('No tienes permiso para ver boletas desde el panel administrativo.');
+    return;
+  }
+
+  const student = findStudentByYear(year, studentId);
+  if (!student) {
+    showToast('No se encontró la boleta de este estudiante.');
+    return;
+  }
+
+  const url = new URL(`/portal-estudiantes.html/${encodeURIComponent(student.id)}?vistaAdmin=boleta`, window.location.origin);
+  const portalWindow = window.open(url.href, '_blank');
+  if (!portalWindow) showToast('Permite las ventanas emergentes para abrir la boleta.');
+};
+window.verBoletaEstudiante = verBoletaEstudiante;
+
 const cambiarEstadoPago = async (studentId, year, estado) => {
   const student = findStudentByYear(year, studentId) || findStudentById(studentId);
   if (!student) return;
@@ -1513,6 +1535,9 @@ const actualizarVistaAdminNestor = () => {
       const botonBoleta = canManageBoletas()
         ? `<button style="${btnBoletaEstilo} border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: bold;" aria-pressed="${boletaEstudianteAutorizada}" onclick="autorizarBoletaEstudiante('${st.id}', ${year})">${textoBotonBoleta}</button>`
         : '';
+      const botonVerBoleta = canViewAdminStudentBoletas()
+        ? `<button class="btn-pago-amarillo" onclick="verBoletaEstudiante('${st.id}', ${year})">Ver boleta</button>`
+        : '';
 
       html += `
         <tr style="border-bottom:1px solid #e2e8f0; color: #000000;">
@@ -1530,6 +1555,7 @@ const actualizarVistaAdminNestor = () => {
               <button class="btn-pago-rojo" onclick="cambiarEstadoPago('${st.id}', ${year}, 'no_pago')">No pago</button>
               <button class="btn-pago-amarillo" onclick="abrirModalAbono('${st.id}', ${year})">$ Abono</button>
               ${botonBoleta}
+              ${botonVerBoleta}
             </div>
           </td>
         </tr>`;
