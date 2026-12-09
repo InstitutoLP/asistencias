@@ -217,11 +217,17 @@ const formatearPorcentajeInasistencia = ({ absences, classes }) => (
   classes ? `${Number(((absences / classes) * 100).toFixed(1))}%` : '-'
 );
 
-const formatearPromedioPorcentajeInasistencia = (inasistencias, materias, periodo) => {
+const formatearPromedioPorcentajeInasistencia = (estudiante, inasistencias, materias, periodo) => {
   if (!materias.length) return '-';
 
-  let totalClases = 0;
+  let tienePorcentajes = false;
   const sumaPorcentajes = materias.reduce((total, subjectId) => {
+    const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, periodo);
+    if (override !== null) {
+      tienePorcentajes = true;
+      return total + Number(override.toFixed(1));
+    }
+
     const registros = inasistencias.bySubject[subjectId] || {};
     const conteo = periodo === 'total'
       ? Object.values(registros).reduce((sum, lapso) => ({
@@ -230,11 +236,12 @@ const formatearPromedioPorcentajeInasistencia = (inasistencias, materias, period
       }), { absences: 0, classes: 0 })
       : registros[periodo] || { absences: 0, classes: 0 };
 
-    totalClases += conteo.classes;
-    return total + (conteo.classes ? (conteo.absences / conteo.classes) * 100 : 0);
+    if (!conteo.classes) return total;
+    tienePorcentajes = true;
+    return total + Number(((conteo.absences / conteo.classes) * 100).toFixed(1));
   }, 0);
 
-  if (!totalClases) return '-';
+  if (!tienePorcentajes) return '-';
   return `${(sumaPorcentajes / materias.length).toFixed(2)}%`;
 };
 
@@ -322,6 +329,11 @@ const obtenerMensajeAccesoEdicionAsistencia = () => {
 
 const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, calculado) => {
   const cell = row.tagName === 'TD' ? row : row.insertCell();
+  if (subjectId === CLAVE_PORCENTAJES_ESTUDIANTE) {
+    cell.textContent = calculado;
+    return;
+  }
+
   const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
   if (modoEdicionPorcentajesAsistencia && puedeEditarPorcentajesAsistencia(estudiante)) {
     const input = document.createElement('input');
@@ -462,7 +474,7 @@ const renderizarBoletaEstudiante = (estudiante) => {
         estudiante,
         CLAVE_PORCENTAJES_ESTUDIANTE,
         period,
-        formatearPromedioPorcentajeInasistencia(inasistencias, materiasPromedioInasistencia, period),
+        formatearPromedioPorcentajeInasistencia(estudiante, inasistencias, materiasPromedioInasistencia, period),
       );
     }
   });
@@ -473,7 +485,7 @@ const renderizarBoletaEstudiante = (estudiante) => {
       estudiante,
       CLAVE_PORCENTAJES_ESTUDIANTE,
       'total',
-      formatearPromedioPorcentajeInasistencia(inasistencias, materiasPromedioInasistencia, 'total'),
+      formatearPromedioPorcentajeInasistencia(estudiante, inasistencias, materiasPromedioInasistencia, 'total'),
     );
   }
 
