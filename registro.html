@@ -382,6 +382,7 @@
       <button id="btnCargarNotas" class="secondary" onclick="abrirNotas()">📝 Cargar notas</button>
       <button id="btnGestionMaterial" class="secondary hidden" type="button" onclick="window.location.href = 'gestion-material.html'">📚 Subir Material Académico</button>
       <button id="btnNotasCertificadas" class="secondary hidden" type="button" onclick="window.location.href = 'notas-certificadas.html'">📄 Notas Certificadas</button>
+      <button id="btnVerBoletasControlEstudio" class="primary hidden" type="button" onclick="abrirModuloVerBoletas()">Ver boletas</button>
       <button id="btnModuloAdminNestor" class="primary hidden" style="background: linear-gradient(135deg, #0ea5e9, #0284c7);" onclick="abrirAdminNestor()">⚙️ Módulo Administrativo</button>
       <button id="mainAddStudent" class="primary">Agregar estudiante</button>
       <button id="sendDailyEmailsNow" class="secondary" type="button">Enviar Correos</button>
@@ -435,6 +436,30 @@
       </div>
     </section>
   </main>
+
+  <section id="boletasControlEstudioView" class="app-shell hidden" style="background: #ffffff; padding: 25px; border-radius: 18px; margin: 20px auto; max-width: 1050px; box-shadow: 0 10px 30px rgba(0,0,0,0.15);">
+    <header style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; border-bottom: 2px solid #e2e8f0; padding-bottom: 15px;">
+      <div>
+        <h2 style="margin: 0; color: #0f172a; font-size: 1.6rem;">Boletas de estudiantes</h2>
+        <p style="margin: 5px 0 0 0; color: #64748b;">Consulta la boleta del estudiante seleccionado.</p>
+      </div>
+      <button class="secondary btn-volver-sistema" style="color: #000000; border: 1px solid #cbd5e1;" onclick="cerrarModuloVerBoletas()">← Volver</button>
+    </header>
+    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+      <label for="filtroAnoBoletasControlEstudio" style="display: flex; flex-direction: column; gap: 6px; max-width: 260px; color: #334155; font-weight: bold;">
+        Filtrar por año
+        <select id="filtroAnoBoletasControlEstudio" onchange="actualizarVistaBoletasControlEstudio()" style="padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; background: #ffffff; color: #000000;">
+          <option value="">Todos los años</option>
+          <option value="1">1° Año</option>
+          <option value="2">2° Año</option>
+          <option value="3">3° Año</option>
+          <option value="4">4° Año</option>
+          <option value="5">5° Año</option>
+        </select>
+      </label>
+    </div>
+    <div id="controlStudyBoletasStudentsContainer" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; overflow-x: auto;"></div>
+  </section>
 
   <section id="adminNestorView" class="app-shell hidden" style="background: #ffffff; padding: 25px; border-radius: 18px; margin: 20px auto; max-width: 1050px; box-shadow: 0 10px 30px rgba(0,0,0,0.15);">
     <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #e2e8f0; padding-bottom: 15px;">

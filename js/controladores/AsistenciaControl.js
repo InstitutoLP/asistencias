@@ -112,6 +112,10 @@ const canViewAdminStudentBoletas = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
   return Boolean(currentUser && (name.includes('nestor') || currentUser.puedeGestionarBoletas === true));
 };
+const canUseStudentBoletasModule = () => {
+  const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
+  return Boolean(currentUser?.puedeGestionarBoletas === true && !name.includes('nestor'));
+};
 const canLoadStudentGrades = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
   const isRestrictedTeacher = name.includes('nestor')
@@ -163,6 +167,7 @@ const syncStudentManagementControls = () => {
   const sendDailyEmailsBtn = document.getElementById('sendDailyEmailsNow');
   const landingBtn = document.getElementById('landingAddStudent');
   const btnAdminNestor = document.getElementById('btnModuloAdminNestor');
+  const btnBoletasControlEstudio = document.getElementById('btnVerBoletasControlEstudio');
   const reportsBtn = document.getElementById('btnVerReportes');
   const gradesBtn = document.getElementById('btnCargarNotas');
   const materialBtn = document.getElementById('btnGestionMaterial');
@@ -175,13 +180,18 @@ const syncStudentManagementControls = () => {
   if (gradesBtn) gradesBtn.style.display = canLoadStudentGrades() ? 'inline-block' : 'none';
   if (materialBtn) materialBtn.classList.toggle('hidden', !canManageAcademicMaterial());
   if (certifiedGradesBtn) certifiedGradesBtn.classList.toggle('hidden', !canViewCertifiedGrades());
+  if (btnBoletasControlEstudio) {
+    const visible = canUseStudentBoletasModule();
+    btnBoletasControlEstudio.classList.toggle('hidden', !visible);
+    btnBoletasControlEstudio.style.display = visible ? 'inline-block' : 'none';
+  }
   
   if (btnAdminNestor) {
     const esProfNestor = currentUser && (currentUser.name.includes("Néstor") || currentUser.name.includes("Nestor"));
     const esAdminExclusivo = currentUser && currentUser.soloAdmin;
     const esAdminGeneral = currentUser?.esAdmin === true;
 
-    if (esProfNestor || esAdminExclusivo || esAdminGeneral) {
+    if ((esProfNestor || esAdminExclusivo || esAdminGeneral) && !canUseStudentBoletasModule()) {
       btnAdminNestor.classList.remove('hidden');
       btnAdminNestor.style.display = 'inline-block';
     } else {
@@ -364,7 +374,7 @@ let addStudentReturnView = 'landing';
 let estudianteAbonoSeleccionado = null;
 
 const showView = (view) => {
-  if (currentUser?.soloAdmin && view !== 'adminNestor') return;
+  if (currentUser?.soloAdmin && !canUseStudentBoletasModule() && view !== 'adminNestor') return;
 
   const hasLanding = Boolean(landingView);
   const hasMainView = Boolean(mainView);
@@ -383,6 +393,8 @@ const showView = (view) => {
   if (addStudentView) addStudentView.classList.toggle('hidden', view !== 'addStudent');
   const adminView = document.getElementById('adminNestorView');
   if (adminView) adminView.classList.toggle('hidden', view !== 'adminNestor');
+  const boletasView = document.getElementById('boletasControlEstudioView');
+  if (boletasView) boletasView.classList.toggle('hidden', view !== 'boletasControlEstudio');
 };
 
 const getSubjectLabel = (year, subjectId) => {
@@ -1324,12 +1336,73 @@ const actualizarVistaAsistenciaAdmin = () => {
 
 window.actualizarVistaAsistenciaAdmin = actualizarVistaAsistenciaAdmin;
 
+const actualizarVistaBoletasControlEstudio = () => {
+  const container = document.getElementById('controlStudyBoletasStudentsContainer');
+  if (!container) return;
+  if (!canUseStudentBoletasModule()) {
+    container.innerHTML = '<p style="color:#b91c1c;">No tienes permiso para consultar esta sección.</p>';
+    return;
+  }
+
+  const anoSeleccionado = document.getElementById('filtroAnoBoletasControlEstudio')?.value || '';
+  let html = `<table style="width:100%; border-collapse:collapse; margin-top:10px; color:#000000;">
+    <thead>
+      <tr style="background:#f1f5f9; text-align:left;">
+        <th style="padding:10px;">Año</th>
+        <th style="padding:10px;">Nombre</th>
+        <th style="padding:10px; text-align:center;">Acción</th>
+      </tr>
+    </thead>
+    <tbody>`;
+  let totalAlumnos = 0;
+
+  for (let year = 1; year <= 5; year += 1) {
+    if (anoSeleccionado && String(year) !== anoSeleccionado) continue;
+    const students = (attendanceData.years[year]?.students || [])
+      .filter((student) => !isRemovedStudent(student));
+    students.forEach((student) => {
+      totalAlumnos += 1;
+      const studentName = window.escapeHTML ? window.escapeHTML(student.name || '') : (student.name || '');
+      html += `<tr style="border-bottom:1px solid #e2e8f0;">
+        <td style="padding:8px;">${year}° Año</td>
+        <td style="padding:8px; font-weight:bold;">${studentName}</td>
+        <td style="padding:8px; text-align:center;">
+          <button class="btn-pago-amarillo" onclick="verBoletaEstudiante('${student.id}', ${year})">Ver boleta</button>
+        </td>
+      </tr>`;
+    });
+  }
+
+  html += '</tbody></table>';
+  container.innerHTML = totalAlumnos
+    ? html
+    : '<p style="color:#64748b; font-style:italic;">No hay estudiantes para el año seleccionado.</p>';
+};
+window.actualizarVistaBoletasControlEstudio = actualizarVistaBoletasControlEstudio;
+
+const abrirModuloVerBoletas = async () => {
+  if (!canUseStudentBoletasModule()) {
+    showToast('⚠️ Acceso restringido al módulo de boletas de Control de Estudio.');
+    return;
+  }
+
+  await cargarTodosLosEstudiantesDesdeSupabase();
+  actualizarVistaBoletasControlEstudio();
+  showView('boletasControlEstudio');
+};
+window.abrirModuloVerBoletas = abrirModuloVerBoletas;
+
+const cerrarModuloVerBoletas = () => {
+  showView('main');
+};
+window.cerrarModuloVerBoletas = cerrarModuloVerBoletas;
+
 const abrirAdminNestor = async () => {
   const esProfNestor = currentUser && (currentUser.name.includes("Néstor") || currentUser.name.includes("Nestor"));
   const esAdminExclusivo = currentUser && currentUser.soloAdmin;
   const esAdminGeneral = currentUser?.esAdmin === true;
 
-  if (!esProfNestor && !esAdminExclusivo && !esAdminGeneral) {
+  if (canUseStudentBoletasModule() || (!esProfNestor && !esAdminExclusivo && !esAdminGeneral)) {
     showToast('⚠️ Acceso restringido al Módulo Administrativo.');
     return;
   }
@@ -2020,7 +2093,11 @@ const init = () => {
   renderLanding();
 
   if (currentUser) {
-    if (currentUser.soloAdmin) {
+    if (canUseStudentBoletasModule()) {
+      document.getElementById('landingView')?.classList.add('hidden');
+      document.getElementById('mainView')?.classList.remove('hidden');
+      showView('main');
+    } else if (currentUser.soloAdmin) {
       abrirAdminNestor();
     } else if (window.location.hash === '#registro-asistencia' || !document.getElementById('landingView')) {
       document.getElementById('landingView')?.classList.add('hidden');
