@@ -565,6 +565,8 @@ const renderizarBoletaEstudiante = (estudiante) => {
 
   const materiasGrafico = [...new Set([...materias, ...participacion])]
     .map((id) => [id, window.REPORT_SUBJECT_DISPLAY[id]?.code || id]);
+  document.querySelector('.graficos-container')
+    ?.classList.toggle('graficos-container--many-subjects', materiasGrafico.length >= 12);
   renderizarGraficos(materiasGrafico, estudiante, estudiante, estudiante);
 };
 
