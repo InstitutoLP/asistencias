@@ -296,8 +296,9 @@ const obtenerUsuarioAutorizadoParaVistaAdministrativaBoleta = () => {
     const user = JSON.parse(sessionStorage.getItem('activeUser') || 'null');
     const session = window.getSupabaseAuthSession?.();
     const identity = normalizarTexto(`${user?.name || ''} ${user?.username || ''}`);
+    const isSystemsUser = String(user?.username || '').trim().toLowerCase() === 'sistemas123';
     return session?.access_token
-      && (user?.puedeGestionarBoletas === true || identity.includes('nestor') || identity.includes('andy'))
+      && (user?.puedeGestionarBoletas === true || identity.includes('nestor') || identity.includes('andy') || isSystemsUser)
       ? user
       : null;
   } catch (error) {

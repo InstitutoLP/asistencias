@@ -110,15 +110,13 @@ const canViewStudentPersonalData = () => Boolean(currentUser?.esAdmin || current
 const canManageBoletas = () => Boolean(currentUser?.esAdmin || currentUser?.puedeGestionarBoletas);
 const canViewAdminStudentBoletas = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
-  return Boolean(currentUser && (name.includes('nestor') || name.includes('andy') || currentUser.puedeGestionarBoletas === true));
+  const isSystemsUser = String(currentUser?.username || '').trim().toLowerCase() === 'sistemas123';
+  return Boolean(currentUser && (name.includes('nestor') || name.includes('andy') || isSystemsUser || currentUser.puedeGestionarBoletas === true));
 };
 const canUseStudentBoletasModule = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
-  const username = String(currentUser?.username || '').trim().toLowerCase();
-  return Boolean(currentUser && (
-    (name.includes('andy') && !name.includes('nestor'))
-    || username === 'sistema123'
-  ));
+  const isSystemsUser = String(currentUser?.username || '').trim().toLowerCase() === 'sistemas123';
+  return Boolean(currentUser && ((name.includes('andy') && !name.includes('nestor')) || isSystemsUser));
 };
 const canLoadStudentGrades = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
