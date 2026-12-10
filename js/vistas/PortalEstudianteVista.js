@@ -384,6 +384,7 @@ const crearFilaMateria = (
   const row = document.createElement('tr');
   const subjectCell = row.insertCell();
   subjectCell.className = 'col-area';
+  if (subjectId === 'ingles') subjectCell.classList.add('col-area-wide-label');
   subjectCell.textContent = display.label;
 
   ['1er', '2do', '3er', 'Final'].forEach((period) => {
