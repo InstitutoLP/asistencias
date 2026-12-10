@@ -392,29 +392,6 @@
       background-color: #a6a6a6;
     }
 
-    .attendance-percentage-input {
-      width: 100%;
-      min-width: 42px;
-      padding: 2px;
-      border: 1px solid #2563eb;
-      border-radius: 3px;
-      font: inherit;
-      text-align: center;
-    }
-
-    .attendance-percentage-controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      margin: 0 auto 12px;
-    }
-
-    .attendance-percentage-controls button {
-      min-width: 0;
-    }
-
     .attendance-record-edit {
       padding: 0;
       border: 0;
@@ -903,11 +880,6 @@
     <div id="boletaPanel" class="document-panel">
       <div id="boletaBloqueada" class="form-error" style="display: none; margin-bottom: 15px; color: #ffffff;">
         ⚠️ Su boleta de calificaciones no ha sido autorizada por la institución.
-      </div>
-      <div id="attendancePercentageControls" class="attendance-percentage-controls" style="display: none;">
-        <button id="editAttendancePercentages" class="primary" type="button">Editar porcentajes de asistencia</button>
-        <button id="saveAttendancePercentages" class="primary" type="button" style="display: none;">Guardar porcentajes</button>
-        <button id="cancelAttendancePercentageEdit" type="button" style="display: none;">Cancelar</button>
       </div>
       <p id="attendancePercentageStatus" role="status" aria-live="polite" style="display: none;"></p>
       <div class="boletin-paper">
