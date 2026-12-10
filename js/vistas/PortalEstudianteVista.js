@@ -197,30 +197,28 @@ const formatearPorcentajeInasistencia = ({ absences, classes }) => (
   classes ? `${Math.round((absences / classes) * 100)}%` : '-'
 );
 
-const tieneAsistenciaEnLapsosPosteriores = (inasistenciasPorMateria) => (
-  ['2do', '3er'].some((period) => Object.values(inasistenciasPorMateria).some(
-    (registros) => registros[period]?.classes > 0,
-  ))
-);
+const noHanIniciadoLapsosPosteriores = () => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return ATTENDANCE_CALCULATIONS.lapses.slice(1).every(({ start }) => today < start);
+};
 
 const formatearPromedioPorcentajeInasistencia = (estudiante, inasistencias, materias, periodo) => {
   if (!materias.length) return '-';
-  const puedeUsarTotalEnPrimerLapso = periodo === '1er'
-    && !tieneAsistenciaEnLapsosPosteriores(inasistencias.bySubject);
+  const periodoCalculado = periodo === '1er' && noHanIniciadoLapsosPosteriores()
+    ? 'total'
+    : periodo;
 
   let tienePorcentajes = false;
   const sumaPorcentajes = materias.reduce((total, subjectId) => {
-    const override = (puedeUsarTotalEnPrimerLapso
-      ? obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, 'total')
-      : null)
-      ?? obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, periodo);
+    const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, periodoCalculado);
     if (override !== null) {
       tienePorcentajes = true;
       return total + Number(override.toFixed(1));
     }
 
     const registros = inasistencias.bySubject[subjectId] || {};
-    const conteo = periodo === 'total'
+    const conteo = periodoCalculado === 'total'
       ? Object.values(registros).reduce((sum, lapso) => ({
         absences: sum.absences + lapso.absences,
         classes: sum.classes + lapso.classes,
@@ -290,19 +288,9 @@ const puedeEditarPorcentajesAsistencia = (estudiante) => {
     && Boolean(obtenerUsuarioAutorizadoParaEditarPorcentajes());
 };
 
-const agregarCeldaPorcentajeAsistencia = (
-  row,
-  estudiante,
-  subjectId,
-  period,
-  calculado,
-  usarTotalComoRespaldo = false,
-) => {
+const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, calculado) => {
   const cell = row.tagName === 'TD' ? row : row.insertCell();
-  const override = (usarTotalComoRespaldo
-    ? obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, 'total')
-    : null)
-    ?? obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
+  const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
   const porcentaje = override === null ? calculado : formatearPorcentajeManual(override);
   cell.textContent = porcentaje;
 };
@@ -334,17 +322,21 @@ const crearFilaMateria = (
     absences: total.absences + (inasistencias?.[period]?.absences || 0),
     classes: total.classes + (inasistencias?.[period]?.classes || 0),
   }), { absences: 0, classes: 0 });
-  const puedeUsarTotalEnPrimerLapso = !tieneAsistenciaEnLapsosPosteriores(inasistenciasPorMateria);
+  const puedeUsarTotalEnPrimerLapso = noHanIniciadoLapsosPosteriores();
   ['1er', '2do', '3er'].forEach((period) => {
-    const conteo = inasistencias?.[period] || { absences: 0, classes: 0 };
+    const periodoPorcentaje = period === '1er' && puedeUsarTotalEnPrimerLapso
+      ? 'total'
+      : period;
+    const conteo = periodoPorcentaje === 'total'
+      ? totalInasistencias
+      : inasistencias?.[period] || { absences: 0, classes: 0 };
     const calculado = formatearPorcentajeInasistencia(conteo);
     agregarCeldaPorcentajeAsistencia(
       row,
       estudiante,
       subjectId,
-      period,
+      periodoPorcentaje,
       calculado,
-      period === '1er' && puedeUsarTotalEnPrimerLapso,
     );
   });
   agregarCeldaPorcentajeAsistencia(
