@@ -760,7 +760,7 @@ document.getElementById('saveAttendancePercentages').addEventListener('click', a
 const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datosTercerLapso) => {
   if (typeof Chart === 'undefined') return;
 
-  const colores = ['#4472c4', '#ed7d31', '#7f7f7f'];
+  const colores = ['#4472c4', '#c00000', '#70ad47'];
   const lapsos = [
     ['chart1erLapso', '1er', datosPrimerLapso, colores[0]],
     ['chart2doLapso', '2do', datosSegundoLapso, colores[1]],
@@ -799,8 +799,15 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
           },
           y: {
             beginAtZero: true,
+            min: 0,
             max: 20,
-            ticks: { stepSize: 2, color: '#333333', font: { size: 10 } },
+            ticks: {
+              stepSize: 2,
+              precision: 0,
+              color: '#333333',
+              font: { size: 10 },
+              callback: (value) => String(value),
+            },
             grid: { color: '#b7b7b7', lineWidth: 1 },
           },
         },
