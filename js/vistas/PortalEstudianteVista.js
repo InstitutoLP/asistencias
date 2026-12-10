@@ -264,26 +264,24 @@ const crearFilaMateria = (
     aplicarEstiloNotaBaja(cell, value);
   });
   const inasistencias = inasistenciasPorMateria[subjectId];
-  ['1er', '2do', '3er'].forEach((period) => {
-    agregarCeldaPorcentajeAsistencia(
-      row,
-      estudiante,
-      subjectId,
-      period,
-      formatearPorcentajeInasistencia(inasistencias?.[period] || { absences: 0, classes: 0 }),
-    );
-  });
   const totalInasistencias = ['1er', '2do', '3er'].reduce((total, period) => ({
     absences: total.absences + (inasistencias?.[period]?.absences || 0),
     classes: total.classes + (inasistencias?.[period]?.classes || 0),
   }), { absences: 0, classes: 0 });
-  agregarCeldaPorcentajeAsistencia(
-    row,
-    estudiante,
-    subjectId,
-    'total',
-    formatearPorcentajeInasistencia(totalInasistencias),
-  );
+  ['1er', '2do', '3er'].forEach((period) => {
+    const periodoPorcentaje = period === '1er' ? 'total' : period;
+    const conteo = periodoPorcentaje === 'total'
+      ? totalInasistencias
+      : inasistencias?.[period] || { absences: 0, classes: 0 };
+    agregarCeldaPorcentajeAsistencia(
+      row,
+      estudiante,
+      subjectId,
+      periodoPorcentaje,
+      formatearPorcentajeInasistencia(conteo),
+    );
+  });
+  row.insertCell().textContent = '-';
   const pendingSubject = pendingSubjectsById.get(subjectId);
   if (includeReviewCells) {
     for (let index = 0; index < 3; index += 1) {
@@ -341,27 +339,20 @@ const renderizarBoletaEstudiante = (estudiante) => {
   actualizarTexto('promFinal', obtenerPromedio(estudiante, materiasPlan, 'Final'));
 
   ['1er', '2do', '3er'].forEach((period) => {
+    const periodoPorcentaje = period === '1er' ? 'total' : period;
     const cell = document.getElementById(`inas${period}`);
     if (cell) {
       agregarCeldaPorcentajeAsistencia(
         cell,
         estudiante,
         CLAVE_PORCENTAJES_ESTUDIANTE,
-        period,
-        formatearPromedioPorcentajeInasistencia(estudiante, inasistencias, materiasPromedioInasistencia, period),
+        periodoPorcentaje,
+        formatearPromedioPorcentajeInasistencia(estudiante, inasistencias, materiasPromedioInasistencia, periodoPorcentaje),
       );
     }
   });
   const totalCell = document.getElementById('inasTotal');
-  if (totalCell) {
-    agregarCeldaPorcentajeAsistencia(
-      totalCell,
-      estudiante,
-      CLAVE_PORCENTAJES_ESTUDIANTE,
-      'total',
-      formatearPromedioPorcentajeInasistencia(estudiante, inasistencias, materiasPromedioInasistencia, 'total'),
-    );
-  }
+  if (totalCell) totalCell.textContent = '-';
 
   const pendientesBody = document.getElementById('tablaPendientesBody');
   if (pendientesBody) {
