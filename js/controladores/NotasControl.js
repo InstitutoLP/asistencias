@@ -1,22 +1,6 @@
 const API_STUDENTS = window.APP_CONFIG.api.students;
-const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR2dzgdf5bWl2KBYcGTWxjjiIk6qKQ5NWjde1eyiv0Gy0velu_8JTPdu8O8WicEJQ/pub?output=csv';
 const PERIOD_LABELS = { '1er': '1er lapso', '2do': '2do lapso', '3er': '3er lapso', Final: 'Final' };
 const SUBJECTS_BY_YEAR = window.GRADE_SUBJECTS_BY_YEAR;
-const SHEET_SUBJECT_ALIASES = {
-  matematica: ['matematica', 'matematicas'],
-  matematicas: ['matematica', 'matematicas'],
-  fisica: ['fisica'],
-  quimica: ['quimica'],
-  biologia: ['biologia'],
-  'ciencias-tierra': ['ciencias de la tierra'],
-  'educacion-fisica': ['educacion fisica'],
-  'arte-patrimonio': ['arte y patrimonio'],
-  'ciencias-naturales': ['ciencias naturales'],
-  'orientacion-convivencia': ['orientacion y convivencia'],
-  'formacion-soberania': ['formacion para la soberania'],
-  frances: ['frances'],
-  crp: ['frances', 'crp'],
-};
 
 const yearSelect = document.getElementById('yearSelect');
 const subjectSelect = document.getElementById('subjectSelect');
@@ -60,7 +44,6 @@ let manualEarnedPoints = {};
 let originalManualEarnedPoints = {};
 let draftManualLapsoGrades = {};
 let originalManualLapsoGrades = {};
-let sheetRowsPromise = null;
 let pendingStudentId = '';
 let pendingDrafts = {};
 let pendingMatterStudentId = '';
@@ -121,104 +104,11 @@ const updateMatterPendingStudentCount = () => {
 };
 
 const normalizeText = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-const normalizeCedula = (value) => String(value || '').toUpperCase().replace(/\D/g, '');
 const isProfessorNestor = () => normalizeText(`${currentUser?.name || ''} ${currentUser?.username || ''}`).includes('nestor');
 
 const setStatus = (message, type = '') => {
   statusMessage.textContent = message;
   statusMessage.className = `status${type ? ` ${type}` : ''}`;
-};
-
-const parseCsvLine = (line) => {
-  const values = [];
-  let value = '';
-  let quoted = false;
-  for (let index = 0; index < line.length; index += 1) {
-    const character = line[index];
-    if (character === '"' && quoted && line[index + 1] === '"') {
-      value += '"';
-      index += 1;
-    } else if (character === '"') {
-      quoted = !quoted;
-    } else if (character === ',' && !quoted) {
-      values.push(value.trim());
-      value = '';
-    } else {
-      value += character;
-    }
-  }
-  values.push(value.trim());
-  return values;
-};
-
-const loadSheetRows = () => {
-  if (!sheetRowsPromise) {
-    sheetRowsPromise = (async () => {
-      const response = await fetch(SHEET_CSV_URL, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`La hoja de notas respondió con ${response.status}.`);
-      const lines = (await response.text()).split(/\r?\n/).filter((line) => line.trim());
-      if (!lines.length) return [];
-      const headers = parseCsvLine(lines[0]).map((header) => header.replace(/^\uFEFF/, ''));
-      return lines.slice(1).map((line) => {
-        const values = parseCsvLine(line);
-        return headers.reduce((record, header, index) => {
-          record[header] = values[index] || '';
-          return record;
-        }, {});
-      });
-    })().catch((error) => {
-      sheetRowsPromise = null;
-      throw error;
-    });
-  }
-  return sheetRowsPromise;
-};
-
-const getRecordValue = (record, fragments) => {
-  const key = Object.keys(record || {}).find((header) => fragments.some((fragment) => normalizeText(header).includes(fragment)));
-  return key ? record[key] : '';
-};
-
-const createSheetRecordIndex = (sheetRows) => {
-  const byCedula = new Map();
-  const byName = new Map();
-
-  sheetRows.forEach((row, index) => {
-    const cedula = normalizeCedula(getRecordValue(row, ['cedula', 'identificacion']));
-    const name = normalizeText(getRecordValue(row, ['nombre', 'estudiante']));
-    const record = { row, cedula, index };
-
-    if (cedula && !byCedula.has(cedula)) byCedula.set(cedula, record);
-    if (name) {
-      if (!byName.has(name)) byName.set(name, []);
-      byName.get(name).push(record);
-    }
-  });
-
-  return { byCedula, byName };
-};
-
-const matchSheetRecord = (student, sheetIndex) => {
-  const studentId = normalizeCedula(student.cedula);
-  const studentName = normalizeText(student.name);
-  const matchById = studentId ? sheetIndex.byCedula.get(studentId) : null;
-  if (!studentName) return matchById?.row;
-
-  const nameMatches = sheetIndex.byName.get(studentName) || [];
-  const nameMatch = nameMatches.find((record) => !studentId || !record.cedula);
-  if (!matchById) return nameMatch?.row;
-  if (!nameMatch) return matchById.row;
-  return matchById.index < nameMatch.index ? matchById.row : nameMatch.row;
-};
-
-const getSheetGrade = (record, subjectId, period) => {
-  if (!record) return '';
-  const subjectAliases = SHEET_SUBJECT_ALIASES[subjectId] || [subjectId.replace(/-/g, ' ')];
-  const column = Object.keys(record).find((header) => {
-    const normalizedHeader = normalizeText(header).replace(/\s+/g, '');
-    return subjectAliases.some((alias) => normalizedHeader === normalizeText(`${alias}_${period}`).replace(/\s+/g, ''));
-  });
-  return column ? String(record[column] || '') : '';
 };
 
 const getAllowedYears = () => {
@@ -648,10 +538,8 @@ const loadGradeContext = () => {
       if (persistedActivity && Object.prototype.hasOwnProperty.call(persistedActivity, 'score')) {
         draftScores[studentId][activity.id] = persistedActivity.score === null ? '' : String(persistedActivity.score);
       } else if (!persistedActivities?.length && index === 0) {
-        const legacyValue = Object.prototype.hasOwnProperty.call(grades, period)
-          ? grades[period]
-          : getSheetGrade(student.sheetRecord, subject?.id, period);
-        draftScores[studentId][activity.id] = legacyValue === null ? '' : String(legacyValue || '').replace(',', '.');
+        const savedValue = Object.prototype.hasOwnProperty.call(grades, period) ? grades[period] : '';
+        draftScores[studentId][activity.id] = savedValue === null ? '' : String(savedValue || '').replace(',', '.');
       } else {
         draftScores[studentId][activity.id] = '';
       }
@@ -1256,28 +1144,18 @@ const loadStudents = async () => {
     return responseData;
   })();
 
-  let sheetWarning = '';
-  const sheetRequest = loadSheetRows().catch((error) => {
-    console.error('No se pudieron leer las notas existentes desde la hoja:', error);
-    sheetWarning = 'No se pudieron leer las notas actuales de Excel; se muestran las notas guardadas en el sistema.';
-    return [];
-  });
-  const [responseData, sheetRows] = await Promise.all([studentRequest, sheetRequest]);
-  const sheetIndex = createSheetRecordIndex(sheetRows);
-
+  const responseData = await studentRequest;
   students = responseData.map((student) => ({
     ...student,
     grades: student.grades && typeof student.grades === 'object' ? student.grades : {},
     pendingSubjects: Array.isArray(student.pendingSubjects) ? student.pendingSubjects : [],
     matterPendingSubjects: Array.isArray(student.matterPendingSubjects) ? student.matterPendingSubjects : [],
-    sheetRecord: matchSheetRecord(student, sheetIndex),
   }));
   updateRecoveryStudentCount();
   updateMatterPendingStudentCount();
   renderPendingSubjectsEditor();
   renderPendingMatterSubjectsEditor();
   loadGradeContext();
-  if (sheetWarning) setStatus(sheetWarning, 'error');
 };
 
 const filterStudents = () => {
@@ -1372,6 +1250,7 @@ const saveActivityLock = async (activityId, locked) => {
 
 const saveGrades = async () => {
   const subject = currentSubject();
+  const period = periodSelect.value;
   if (!subject) {
     setStatus('Selecciona una materia válida.', 'error');
     return;
@@ -1453,6 +1332,11 @@ const saveGrades = async () => {
   studentsBody.querySelectorAll('.manual-lapso-grade-input').forEach((input) => {
     input.disabled = true;
   });
+  const filterSelects = [yearSelect, subjectSelect, periodSelect];
+  const filterDisabledStates = filterSelects.map((select) => select.disabled);
+  filterSelects.forEach((select) => {
+    select.disabled = true;
+  });
   setStatus('Guardando notas del lapso...');
   let savedCount = 0;
   let recoveryAddedCount = 0;
@@ -1461,8 +1345,8 @@ const saveGrades = async () => {
     const grades = copyJson(student.grades || {});
     const subjectGrades = { ...(grades[subject.id] || {}) };
     const savedAssessments = { ...(subjectGrades.assessments || {}) };
-    const existingAssessments = Array.isArray(savedAssessments[periodSelect.value])
-      ? savedAssessments[periodSelect.value]
+    const existingAssessments = Array.isArray(savedAssessments[period])
+      ? savedAssessments[period]
       : [];
     const assessmentEntries = activities.map((activity) => {
       const existing = existingAssessments.find((entry) => String(entry.id) === activity.id) || {};
@@ -1488,20 +1372,20 @@ const saveGrades = async () => {
         locked: activity.locked === true,
       };
     });
-    savedAssessments[periodSelect.value] = assessmentEntries;
+    savedAssessments[period] = assessmentEntries;
     subjectGrades.assessments = savedAssessments;
     const studentId = String(student.id);
     const weightedGrade = getWeightedGrade(studentId);
     const manualGrade = areManualLapsoGradesLocked()
-      ? subjectGrades[periodSelect.value] ?? null
+      ? subjectGrades[period] ?? null
       : getManualLapsoGrade(studentId);
     const lapsoGrade = weightedGrade ?? manualGrade;
-    subjectGrades[periodSelect.value] = lapsoGrade;
+    subjectGrades[period] = lapsoGrade;
     grades[subject.id] = subjectGrades;
     const pendingSubjects = copyJson(
       Array.isArray(student.pendingSubjects) ? student.pendingSubjects : [],
     );
-    const shouldAddRecovery = periodSelect.value !== 'Final'
+    const shouldAddRecovery = period !== 'Final'
       && lapsoGrade !== null
       && lapsoGrade < 10
       && !pendingSubjects.some((assignment) => assignment.subjectId === subject.id);
@@ -1524,7 +1408,17 @@ const saveGrades = async () => {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `Error ${response.status}`);
-      student.grades = result.grades || grades;
+      const savedSubjectGrades = result.grades?.[subject.id];
+      const savedPeriodGrade = savedSubjectGrades?.[period];
+      const gradeWasPersisted = savedPeriodGrade === null
+        ? lapsoGrade === null
+        : Number(savedPeriodGrade) === lapsoGrade;
+      if (!savedSubjectGrades
+        || !Object.prototype.hasOwnProperty.call(savedSubjectGrades, period)
+        || !gradeWasPersisted) {
+        throw new Error(`El servidor no confirmó la nota de ${PERIOD_LABELS[period]} para este estudiante.`);
+      }
+      student.grades = result.grades;
       if (shouldAddRecovery) {
         student.pendingSubjects = Array.isArray(result.pendingSubjects)
           ? result.pendingSubjects
@@ -1550,6 +1444,9 @@ const saveGrades = async () => {
     }
   }
 
+  filterSelects.forEach((select, index) => {
+    select.disabled = filterDisabledStates[index];
+  });
   saveButton.disabled = false;
   addActivityButton.disabled = false;
   activityList.querySelectorAll('input, button').forEach((control) => {

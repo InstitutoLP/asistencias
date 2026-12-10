@@ -1,5 +1,4 @@
 // CONFIGURACIÓN DE ENLACES
-const SHEET_CSV_URL = `https://docs.google.com/spreadsheets/d/e/2PACX-1vR2dzgdf5bWl2KBYcGTWxjjiIk6qKQ5NWjde1eyiv0Gy0velu_8JTPdu8O8WicEJQ/pub?output=csv`;
 const API_SYNC_STATE = window.APP_CONFIG.api.syncState;
 const API_STUDENTS = window.APP_CONFIG.api.students;
 const API_ATTENDANCE = window.APP_CONFIG.api.attendance;
@@ -44,25 +43,6 @@ const MATERIAS_EXCLUIDAS_DE_GRAFICAS = new Set([
   'frances',
 ]);
 
-const SHEET_SUBJECT_NAMES = {
-  castellano: ['Castellano'],
-  ingles: ['Ingles', 'Inglés'],
-  matematica: ['Matematica', 'Matemática', 'Matemáticas'],
-  matematicas: ['Matematica', 'Matemática', 'Matemáticas'],
-  'educacion-fisica': ['Educacion Fisica', 'Educación Física'],
-  'arte-patrimonio': ['Arte y Patrimonio'],
-  'ciencias-naturales': ['Ciencias Naturales'],
-  fisica: ['Fisica', 'Física'],
-  quimica: ['Quimica', 'Química'],
-  biologia: ['Biologia', 'Biología'],
-  'ciencias-tierra': ['Ciencias de la Tierra'],
-  ghc: ['Geografia, historia y ciudadania', 'GHC'],
-  'formacion-soberania': ['Formacion para la Soberania', 'Formación para la Soberanía'],
-  'orientacion-convivencia': ['Orientacion y Convivencia', 'Orientación y Convivencia'],
-  frances: ['Frances', 'Francés'],
-  crp: ['CRP'],
-};
-
 const normalizarTexto = (texto) => texto ? String(texto).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() : "";
 const normalizarCedula = (cedula) => String(cedula || '').trim().toUpperCase().replace(/\D/g, '') || String(cedula || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 const nombreCompletoMayusculas = (nombre) => String(nombre || '').trim().replace(/\s+/g, ' ').toUpperCase();
@@ -99,66 +79,10 @@ const obtenerClaveEstudiante = (estudiante, tipo) => Object.keys(estudiante || {
   return clave.includes('nombre') || clave.includes('estudiante') || clave === 'name';
 });
 
-const parseCsvLine = (line) => {
-  const values = [];
-  let value = '';
-  let quoted = false;
-
-  for (let index = 0; index < line.length; index += 1) {
-    const character = line[index];
-    const nextCharacter = line[index + 1];
-    if (character === '"' && quoted && nextCharacter === '"') {
-      value += '"';
-      index += 1;
-    } else if (character === '"') {
-      quoted = !quoted;
-    } else if (character === ',' && !quoted) {
-      values.push(value.trim());
-      value = '';
-    } else {
-      value += character;
-    }
-  }
-  values.push(value.trim());
-  return values;
-};
-
-const obtenerNotasDeSheets = async () => {
-  try {
-    const response = await fetch(`${SHEET_CSV_URL}&t=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Google Sheets respondió con ${response.status}`);
-
-    const text = await response.text();
-    const rows = text.split(/\r?\n/).filter(row => row.trim() !== '').map(parseCsvLine);
-    if (!rows.length) return [];
-
-    const headers = rows[0].map(header => header.replace(/^\uFEFF/, '').trim());
-    return rows.slice(1).map(row => headers.reduce((student, header, index) => {
-      student[header] = row[index] || '';
-      return student;
-    }, {}));
-  } catch (error) {
-    console.error('Error al leer Google Sheets:', error);
-    return null;
-  }
-};
-const tieneNotasDelModulo = (estudiante) => (
-  estudiante?.grades && Object.keys(estudiante.grades).length > 0
-);
-
 const normalizarNota = (valor) => {
   if (valor === null || valor === undefined || valor === '') return null;
   const nota = Number(String(valor).replace(',', '.'));
   return Number.isFinite(nota) ? nota : null;
-};
-
-const obtenerNotaLegada = (estudiante, subjectId, lapso) => {
-  const nombres = SHEET_SUBJECT_NAMES[subjectId] || [];
-  const columnas = nombres.map((materia) => normalizarTexto(`${materia}_${lapso}`).replace(/\s+/g, ''));
-  const columna = Object.keys(estudiante || {}).find((nombre) => (
-    columnas.includes(normalizarTexto(nombre).replace(/\s+/g, ''))
-  ));
-  return columna ? estudiante[columna] || '-' : '-';
 };
 
 const extraerValorColumna = (estudiante, subjectId, lapso) => {
@@ -168,20 +92,12 @@ const extraerValorColumna = (estudiante, subjectId, lapso) => {
     if (definitiva) return definitiva.roundedGrade;
     const savedFinal = normalizarNota(grades?.Final);
     if (savedFinal !== null) return savedFinal;
-    if (!tieneNotasDelModulo(estudiante)) {
-      const legacyFinal = normalizarNota(obtenerNotaLegada(estudiante, subjectId, 'Final'));
-      if (legacyFinal !== null) return legacyFinal;
-      const legacyGrades = Object.fromEntries(['1er', '2do', '3er'].map((period) => (
-        [period, normalizarNota(obtenerNotaLegada(estudiante, subjectId, period))]
-      )));
-      return window.calculateDefinitiveGrade(legacyGrades)?.roundedGrade ?? '-';
-    }
     return '-';
   } else if (grades && Object.prototype.hasOwnProperty.call(grades, lapso)) {
     return normalizarNota(grades[lapso]);
   }
 
-  return tieneNotasDelModulo(estudiante) ? '-' : obtenerNotaLegada(estudiante, subjectId, lapso);
+  return '-';
 };
 
 const formatearNota = (valor) => {
@@ -1089,16 +1005,9 @@ document.getElementById('loginEstudianteForm').addEventListener('submit', async 
       return;
     }
 
-    let registroLegado = {};
-    if (!tieneNotasDelModulo(estudianteSupabase)) {
-      const notasLegadas = await obtenerNotasDeSheets();
-      registroLegado = notasLegadas?.find((registro) => coincideConEstudiante(registro, estudianteSupabase)) || {};
-    }
-    const nombreKey = obtenerClaveEstudiante(registroLegado, 'nombre');
     const alumnoEncontrado = {
-      ...registroLegado,
       ...estudianteSupabase,
-      Nombre: estudianteSupabase.name || registroLegado[nombreKey] || '',
+      Nombre: estudianteSupabase.name || '',
     };
     datosEstudianteActual = alumnoEncontrado;
     actualizarUrlEstudiante(estudianteSupabase.id);
@@ -1148,16 +1057,9 @@ const cargarEstudianteDesdeUrl = async () => {
       return;
     }
 
-    let registroLegado = {};
-    if (!tieneNotasDelModulo(estudianteSupabase)) {
-      const notasLegadas = await obtenerNotasDeSheets();
-      registroLegado = notasLegadas?.find((registro) => coincideConEstudiante(registro, estudianteSupabase)) || {};
-    }
-    const nombreKey = obtenerClaveEstudiante(registroLegado, 'nombre');
     const alumnoEncontrado = {
-      ...registroLegado,
       ...estudianteSupabase,
-      Nombre: estudianteSupabase.name || registroLegado[nombreKey] || '',
+      Nombre: estudianteSupabase.name || '',
     };
     datosEstudianteActual = alumnoEncontrado;
     boletaAutorizadaActual = await verificarAutorizacionBoleta(datosEstudianteActual);
