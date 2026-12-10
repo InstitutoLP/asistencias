@@ -197,7 +197,7 @@ const obtenerPromedio = (estudiante, materias, periodo) => {
     .filter((nota) => nota !== null);
   if (!notas.length) return '-';
   const promedio = notas.reduce((total, nota) => total + nota, 0) / notas.length;
-  return String(Number(promedio.toFixed(2)));
+  return promedio.toFixed(2);
 };
 
 const calcularInasistencias = (estudiante) => {
