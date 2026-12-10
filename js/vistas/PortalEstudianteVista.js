@@ -310,10 +310,11 @@ const crearFilaMateria = (
   if (subjectId === 'ingles') subjectCell.classList.add('col-area-wide-label');
   subjectCell.textContent = display.label;
 
+  const esMateriaCualitativa = ['crp', 'frances', 'orientacion-convivencia'].includes(subjectId);
   ['1er', '2do', '3er', 'Final'].forEach((period) => {
     const value = extraerValorColumna(estudiante, subjectId, period);
     const cell = row.insertCell();
-    cell.textContent = subjectId === 'crp' || subjectId === 'frances'
+    cell.textContent = esMateriaCualitativa
       ? formatearNotaFinalCualitativa(value)
       : formatearNota(value);
     aplicarEstiloNotaBaja(cell, value);
