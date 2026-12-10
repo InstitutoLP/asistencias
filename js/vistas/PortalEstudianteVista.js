@@ -60,6 +60,7 @@ const SHEET_SUBJECT_NAMES = {
 
 const normalizarTexto = (texto) => texto ? String(texto).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() : "";
 const normalizarCedula = (cedula) => String(cedula || '').trim().toUpperCase().replace(/\D/g, '') || String(cedula || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+const nombreCompletoMayusculas = (nombre) => String(nombre || '').trim().replace(/\s+/g, ' ').toUpperCase();
 const normalizarMontoPago = (valor) => {
   const numero = Number(valor);
   return Number.isFinite(numero) ? numero : 0;
@@ -828,7 +829,7 @@ window.descargarBoletaPDF = async () => {
     const posicionY = (altoPagina - altoFinal) / 2;
 
     documento.addImage(imagenBoleta.toDataURL('image/png'), 'PNG', posicionX, posicionY, anchoFinal, altoFinal);
-    const nombre = String(datosEstudianteActual.Nombre || 'estudiante').trim().replace(/\s+/g, '_');
+    const nombre = nombreCompletoMayusculas(datosEstudianteActual.Nombre || 'estudiante').replace(/\s+/g, '_');
     documento.save(`Boleta_${nombre}.pdf`);
   } catch (error) {
     console.error('Error generando boleta PDF:', error);
@@ -1116,7 +1117,7 @@ const cargarEstudianteDesdeUrl = async () => {
 cargarEstudianteDesdeUrl();
 
 const mostrarDashboard = () => {
-  const nombre = datosEstudianteActual?.Nombre || '';
+  const nombre = nombreCompletoMayusculas(datosEstudianteActual?.Nombre);
   const cedulaKey = obtenerClaveEstudiante(datosEstudianteActual, 'cedula');
   const cedula = String(datosEstudianteActual?.[cedulaKey] || '').trim().replace(/^V-?\s*/i, '');
   const nombreBoleta = document.getElementById('nombreCompletoDisplay');
