@@ -761,6 +761,8 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
   if (typeof Chart === 'undefined') return;
 
   const colores = ['#4472c4', '#c00000', '#70ad47'];
+  const transformarNotaParaGrafica = (nota) => (nota > 18 ? 18 + ((nota - 18) * 3) : nota);
+  const recuperarNotaDeGrafica = (valor) => (valor > 18 ? 18 + ((valor - 18) / 3) : valor);
   const lapsos = [
     ['chart1erLapso', '1er', datosPrimerLapso, colores[0]],
     ['chart2doLapso', '2do', datosSegundoLapso, colores[1]],
@@ -780,7 +782,7 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
         datasets: [{
           data: materias.map(([materia]) => {
             const valor = Number.parseFloat(String(extraerValorColumna(datos, materia, lapso)).replace(',', '.'));
-            return Number.isFinite(valor) ? valor : null;
+            return Number.isFinite(valor) ? transformarNotaParaGrafica(valor) : null;
           }),
           backgroundColor: color,
           borderColor: color,
@@ -791,7 +793,17 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
       },
       options: {
         animation: false,
-        plugins: { legend: { display: false } },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (context) => {
+                const nota = recuperarNotaDeGrafica(context.parsed.y);
+                return String(Number(nota.toFixed(2)));
+              },
+            },
+          },
+        },
         scales: {
           x: {
             grid: { display: false },
@@ -800,13 +812,16 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
           y: {
             beginAtZero: true,
             min: 0,
-            max: 20,
+            max: 24,
+            afterBuildTicks: (axis) => {
+              axis.ticks = [0, 6, 12, 18, 24].map((value) => ({ value }));
+            },
             ticks: {
-              stepSize: 2,
+              autoSkip: false,
               precision: 0,
               color: '#333333',
               font: { size: 10 },
-              callback: (value) => String(value),
+              callback: (value) => String(value === 24 ? 20 : value),
             },
             grid: { color: '#b7b7b7', lineWidth: 1 },
           },
