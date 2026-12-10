@@ -32,7 +32,6 @@ let materialesEstudianteYear = null;
 const CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES = '36704008';
 const USUARIO_EDITOR_PORCENTAJES = '14965485';
 const NOMBRE_EDITOR_PORCENTAJES = ['andy', 'suarez'];
-const CLAVE_PORCENTAJES_ESTUDIANTE = '__student__';
 const MATERIAS_EXCLUIDAS_DE_GRAFICAS = new Set([
   'orientacion-convivencia',
   'crp',
@@ -147,12 +146,23 @@ const formatearPorcentajeInasistencia = ({ absences, classes }) => (
   classes ? `${Math.round((absences / classes) * 100)}%` : '-'
 );
 
+const tieneAsistenciaEnLapsosPosteriores = (inasistenciasPorMateria) => (
+  ['2do', '3er'].some((period) => Object.values(inasistenciasPorMateria).some(
+    (registros) => registros[period]?.classes > 0,
+  ))
+);
+
 const formatearPromedioPorcentajeInasistencia = (estudiante, inasistencias, materias, periodo) => {
   if (!materias.length) return '-';
+  const puedeUsarTotalEnPrimerLapso = periodo === '1er'
+    && !tieneAsistenciaEnLapsosPosteriores(inasistencias.bySubject);
 
   let tienePorcentajes = false;
   const sumaPorcentajes = materias.reduce((total, subjectId) => {
-    const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, periodo);
+    const override = (puedeUsarTotalEnPrimerLapso
+      ? obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, 'total')
+      : null)
+      ?? obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, periodo);
     if (override !== null) {
       tienePorcentajes = true;
       return total + Number(override.toFixed(1));
@@ -229,14 +239,19 @@ const puedeEditarPorcentajesAsistencia = (estudiante) => {
     && Boolean(obtenerUsuarioAutorizadoParaEditarPorcentajes());
 };
 
-const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, calculado) => {
+const agregarCeldaPorcentajeAsistencia = (
+  row,
+  estudiante,
+  subjectId,
+  period,
+  calculado,
+  usarTotalComoRespaldo = false,
+) => {
   const cell = row.tagName === 'TD' ? row : row.insertCell();
-  if (subjectId === CLAVE_PORCENTAJES_ESTUDIANTE) {
-    cell.textContent = calculado;
-    return;
-  }
-
-  const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
+  const override = (usarTotalComoRespaldo
+    ? obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, 'total')
+    : null)
+    ?? obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
   const porcentaje = override === null ? calculado : formatearPorcentajeManual(override);
   cell.textContent = porcentaje;
 };
@@ -268,20 +283,26 @@ const crearFilaMateria = (
     absences: total.absences + (inasistencias?.[period]?.absences || 0),
     classes: total.classes + (inasistencias?.[period]?.classes || 0),
   }), { absences: 0, classes: 0 });
+  const puedeUsarTotalEnPrimerLapso = !tieneAsistenciaEnLapsosPosteriores(inasistenciasPorMateria);
   ['1er', '2do', '3er'].forEach((period) => {
-    const periodoPorcentaje = period === '1er' ? 'total' : period;
-    const conteo = periodoPorcentaje === 'total'
-      ? totalInasistencias
-      : inasistencias?.[period] || { absences: 0, classes: 0 };
+    const conteo = inasistencias?.[period] || { absences: 0, classes: 0 };
+    const calculado = formatearPorcentajeInasistencia(conteo);
     agregarCeldaPorcentajeAsistencia(
       row,
       estudiante,
       subjectId,
-      periodoPorcentaje,
-      formatearPorcentajeInasistencia(conteo),
+      period,
+      calculado,
+      period === '1er' && puedeUsarTotalEnPrimerLapso,
     );
   });
-  row.insertCell().textContent = '-';
+  agregarCeldaPorcentajeAsistencia(
+    row,
+    estudiante,
+    subjectId,
+    'total',
+    formatearPorcentajeInasistencia(totalInasistencias),
+  );
   const pendingSubject = pendingSubjectsById.get(subjectId);
   if (includeReviewCells) {
     for (let index = 0; index < 3; index += 1) {
@@ -339,20 +360,25 @@ const renderizarBoletaEstudiante = (estudiante) => {
   actualizarTexto('promFinal', obtenerPromedio(estudiante, materiasPlan, 'Final'));
 
   ['1er', '2do', '3er'].forEach((period) => {
-    const periodoPorcentaje = period === '1er' ? 'total' : period;
     const cell = document.getElementById(`inas${period}`);
     if (cell) {
-      agregarCeldaPorcentajeAsistencia(
-        cell,
+      cell.textContent = formatearPromedioPorcentajeInasistencia(
         estudiante,
-        CLAVE_PORCENTAJES_ESTUDIANTE,
-        periodoPorcentaje,
-        formatearPromedioPorcentajeInasistencia(estudiante, inasistencias, materiasPromedioInasistencia, periodoPorcentaje),
+        inasistencias,
+        materiasPromedioInasistencia,
+        period,
       );
     }
   });
   const totalCell = document.getElementById('inasTotal');
-  if (totalCell) totalCell.textContent = '-';
+  if (totalCell) {
+    totalCell.textContent = formatearPromedioPorcentajeInasistencia(
+      estudiante,
+      inasistencias,
+      materiasPromedioInasistencia,
+      'total',
+    );
+  }
 
   const pendientesBody = document.getElementById('tablaPendientesBody');
   if (pendientesBody) {

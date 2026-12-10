@@ -1,8 +1,8 @@
 (() => {
   const lapses = [
     { id: '1er', start: '2026-10-05', end: '2026-12-31' },
-    { id: '2do', start: '2027-01-15', end: '2027-03-31' },
-    { id: '3er', start: '2027-04-01', end: '2027-07-31' },
+    { id: '2do', start: '2027-01-11', end: '2027-04-16' },
+    { id: '3er', start: '2027-04-20', end: '2027-06-28' },
   ];
 
   const normalizeRecords = (student) => {
