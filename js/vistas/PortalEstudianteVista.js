@@ -558,7 +558,8 @@ const renderizarBoletaEstudiante = (estudiante) => {
   actualizarTexto('anoDisplay', Number.isFinite(year) ? `${year}º` : '-');
   actualizarTexto('seccionDisplay', estudiante?.[seccionKey] || 'U');
 
-  const materiasGrafico = materias.map((id) => [id, window.REPORT_SUBJECT_DISPLAY[id]?.code || id]);
+  const materiasGrafico = [...new Set([...materias, ...participacion])]
+    .map((id) => [id, window.REPORT_SUBJECT_DISPLAY[id]?.code || id]);
   renderizarGraficos(materiasGrafico, estudiante, estudiante, estudiante);
 };
 
@@ -807,7 +808,13 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
         scales: {
           x: {
             grid: { display: false },
-            ticks: { color: '#333333', font: { size: 10 } },
+            ticks: {
+              autoSkip: false,
+              minRotation: 0,
+              maxRotation: 0,
+              color: '#333333',
+              font: { size: 8 },
+            },
           },
           y: {
             beginAtZero: true,
