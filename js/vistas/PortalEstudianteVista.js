@@ -38,6 +38,11 @@ const CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES = '36704008';
 const USUARIO_EDITOR_PORCENTAJES = '14965485';
 const NOMBRE_EDITOR_PORCENTAJES = ['andy', 'suarez'];
 const CLAVE_PORCENTAJES_ESTUDIANTE = '__student__';
+const MATERIAS_EXCLUIDAS_DE_GRAFICAS = new Set([
+  'orientacion-convivencia',
+  'crp',
+  'frances',
+]);
 
 const SHEET_SUBJECT_NAMES = {
   castellano: ['Castellano'],
@@ -769,7 +774,10 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
     ['chart2doLapso', '2do', datosSegundoLapso, colores[1]],
     ['chart3erLapso', '3er', datosTercerLapso, colores[2]],
   ];
-  const etiquetas = materias.map(([, codigo]) => codigo);
+  const materiasParaGraficar = materias.filter(([materia]) => (
+    !MATERIAS_EXCLUIDAS_DE_GRAFICAS.has(materia)
+  ));
+  const etiquetas = materiasParaGraficar.map(([, codigo]) => codigo);
 
   lapsos.forEach(([id, lapso, datos, color]) => {
     const canvas = document.getElementById(id);
@@ -781,7 +789,7 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
       data: {
         labels: etiquetas,
         datasets: [{
-          data: materias.map(([materia]) => {
+          data: materiasParaGraficar.map(([materia]) => {
             const valor = Number.parseFloat(String(extraerValorColumna(datos, materia, lapso)).replace(',', '.'));
             return Number.isFinite(valor) ? transformarNotaParaGrafica(valor) : null;
           }),
