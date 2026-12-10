@@ -285,6 +285,16 @@ const handleLogin = async (e) => {
       yearsContainer.appendChild(btn);
     });
 
+    await cargarTodosLosEstudiantesDesdeSupabase();
+
+    if (canUseStudentBoletasModule()) {
+      document.getElementById('landingView')?.classList.add('hidden');
+      document.getElementById('mainView')?.classList.remove('hidden');
+      showView('main');
+      renderStudentList();
+      renderSelectionInfo();
+    }
+
     if (window.location.hash === '#registro-asistencia') {
       primerBotonAno?.click();
       history.replaceState(null, '', window.location.pathname);
@@ -2059,8 +2069,8 @@ const generarGraficaYTabla = async () => {
   }
 };
 
-const init = () => {
-  loadData();
+const init = async () => {
+  await loadData();
   
   const savedUser = sessionStorage.getItem('activeUser');
   const savedSession = window.getSupabaseAuthSession();
@@ -2099,6 +2109,8 @@ const init = () => {
       document.getElementById('landingView')?.classList.add('hidden');
       document.getElementById('mainView')?.classList.remove('hidden');
       showView('main');
+      renderStudentList();
+      renderSelectionInfo();
     } else if (currentUser.soloAdmin) {
       abrirAdminNestor();
     } else if (window.location.hash === '#registro-asistencia' || !document.getElementById('landingView')) {
