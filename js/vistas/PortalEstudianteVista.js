@@ -312,7 +312,7 @@ const crearFilaMateria = (
   ['1er', '2do', '3er', 'Final'].forEach((period) => {
     const value = extraerValorColumna(estudiante, subjectId, period);
     const cell = row.insertCell();
-    cell.textContent = (subjectId === 'crp' || subjectId === 'frances') && period === 'Final'
+    cell.textContent = subjectId === 'crp' || subjectId === 'frances'
       ? formatearNotaFinalCualitativa(value)
       : formatearNota(value);
     aplicarEstiloNotaBaja(cell, value);
