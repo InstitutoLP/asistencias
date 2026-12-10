@@ -801,8 +801,11 @@ const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datos
             beginAtZero: true,
             min: 0,
             max: 20,
+            afterBuildTicks: (axis) => {
+              axis.ticks = [0, 6, 12, 18, 20].map((value) => ({ value }));
+            },
             ticks: {
-              stepSize: 2,
+              autoSkip: false,
               precision: 0,
               color: '#333333',
               font: { size: 10 },
