@@ -489,7 +489,7 @@
     let historialRequestId = 0;
     let historialExpandido = false;
     let resumenProfesoresActivo = false;
-    const HOURS_PER_CLASS = 2;
+    const HOURS_PER_CLASS = window.ATTENDANCE_CALCULATIONS.hoursPerClass;
     const HISTORY_INITIAL_LIMIT = 5;
     const TEACHER_ATTENDANCE_START_DATE = '2026-10-13';
     const TEACHER_ATTENDANCE_SCHEDULES = [
@@ -773,8 +773,8 @@
               endDate,
               subjectId: selectedSubject,
             });
-            const asistenciasEstudiante = asistencia.attendances * HOURS_PER_CLASS;
-            const inasistenciasEstudiante = asistencia.absences * HOURS_PER_CLASS;
+            const asistenciasEstudiante = asistencia.attendanceHours;
+            const inasistenciasEstudiante = asistencia.absenceHours;
             totalAsistencias += asistenciasEstudiante;
             totalInasistencias += inasistenciasEstudiante;
 
