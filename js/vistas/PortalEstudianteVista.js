@@ -186,9 +186,21 @@ const formatearNota = (valor) => {
   return nota < 10 ? texto.padStart(2, '0') : texto;
 };
 
+const aplicarEstiloNotaBaja = (cell, valor) => {
+  const nota = normalizarNota(valor);
+  if (nota !== null && nota < 10) {
+    cell.classList.add('nota-baja');
+  } else {
+    cell.classList.remove('nota-baja');
+  }
+};
+
 const actualizarTexto = (id, valor) => {
   const elemento = document.getElementById(id);
-  if (elemento) elemento.textContent = valor || '-';
+  if (elemento) {
+    elemento.textContent = valor || '-';
+    aplicarEstiloNotaBaja(elemento, valor);
+  }
 };
 
 const obtenerPromedio = (estudiante, materias, periodo) => {
@@ -390,9 +402,11 @@ const crearFilaMateria = (
 
   ['1er', '2do', '3er', 'Final'].forEach((period) => {
     const value = extraerValorColumna(estudiante, subjectId, period);
-    row.insertCell().textContent = subjectId === 'crp' && period === 'Final'
+    const cell = row.insertCell();
+    cell.textContent = subjectId === 'crp' && period === 'Final'
       ? window.convertCRPGrade(value)
       : formatearNota(value);
+    aplicarEstiloNotaBaja(cell, value);
   });
   const inasistencias = inasistenciasPorMateria[subjectId];
   ['1er', '2do', '3er'].forEach((period) => {
@@ -419,7 +433,9 @@ const crearFilaMateria = (
   if (includeReviewCells) {
     for (let index = 0; index < 3; index += 1) {
       const grade = normalizarNota(pendingSubject?.revisions?.[index]);
-      row.insertCell().textContent = grade === null ? '-' : formatearNota(grade);
+      const cell = row.insertCell();
+      cell.textContent = grade === null ? '-' : formatearNota(grade);
+      aplicarEstiloNotaBaja(cell, grade);
     }
   }
   return row;
@@ -529,7 +545,9 @@ const renderizarBoletaEstudiante = (estudiante) => {
         row.insertCell().textContent = pendingSubject.subjectLabel || pendingSubject.subjectId || '-';
         for (let index = 0; index < 4; index += 1) {
           const grade = normalizarNota(pendingSubject.revisions?.[index]);
-          row.insertCell().textContent = grade === null ? '-' : formatearNota(grade);
+          const cell = row.insertCell();
+          cell.textContent = grade === null ? '-' : formatearNota(grade);
+          aplicarEstiloNotaBaja(cell, grade);
         }
       });
     }
