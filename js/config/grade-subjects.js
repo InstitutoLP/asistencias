@@ -98,8 +98,9 @@
       const grade = Number(value);
       return Number.isFinite(grade) ? Math.round(grade) : null;
     });
-    if (lapsoGrades.some((grade) => grade === null)) return null;
-    const exactGrade = Number((lapsoGrades.reduce((sum, grade) => sum + grade, 0) / lapsoGrades.length).toFixed(2));
+    if (lapsoGrades.every((grade) => grade === null)) return null;
+    const gradesForCalculation = lapsoGrades.map((grade) => grade ?? 1);
+    const exactGrade = Number((gradesForCalculation.reduce((sum, grade) => sum + grade, 0) / gradesForCalculation.length).toFixed(2));
     return { exactGrade, roundedGrade: Math.round(exactGrade) };
   };
 })();
