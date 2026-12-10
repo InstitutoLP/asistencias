@@ -308,6 +308,7 @@ const puedeEditarPorcentajesAsistencia = (estudiante) => {
 
 const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, calculado) => {
   const cell = row.tagName === 'TD' ? row : row.insertCell();
+  if (subjectId === 'frances') cell.classList.add('frances-attendance-percentage');
   const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
   const porcentaje = override === null ? calculado : formatearPorcentajeManual(override);
   cell.textContent = porcentaje;
