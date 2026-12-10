@@ -28,6 +28,7 @@ let datosEstudianteActual = null;
 let chartsInstancias = {};
 let boletaAutorizadaActual = false;
 let modoVistaAdministrativaBoleta = false;
+let boletaEdicionActiva = false;
 let materialesEstudianteYear = null;
 const CEDULA_ESTUDIANTE_PORCENTAJES_EDITABLES = '36704008';
 const USUARIO_EDITOR_PORCENTAJES = '14965485';
@@ -306,12 +307,25 @@ const puedeEditarPorcentajesAsistencia = (estudiante) => {
     && Boolean(obtenerUsuarioAutorizadoParaEditarPorcentajes());
 };
 
-const agregarCeldaPorcentajeAsistencia = (row, estudiante, subjectId, period, calculado) => {
+const agregarCeldaPorcentajeAsistencia = (
+  row,
+  estudiante,
+  subjectId,
+  period,
+  calculado,
+  editorPeriod = period,
+) => {
   const cell = row.tagName === 'TD' ? row : row.insertCell();
   if (subjectId === 'frances') cell.classList.add('frances-attendance-percentage');
   const override = obtenerPorcentajeAsistenciaOverride(estudiante, subjectId, period);
   const porcentaje = override === null ? calculado : formatearPorcentajeManual(override);
   cell.textContent = porcentaje;
+  cell.dataset.boletaAttendanceSubject = subjectId;
+  cell.dataset.boletaAttendancePeriod = editorPeriod;
+  const calculatedValue = Number.parseFloat(calculado);
+  cell.dataset.boletaAttendanceValue = override === null
+    ? (Number.isFinite(calculatedValue) ? String(calculatedValue) : '')
+    : String(override);
 };
 
 const crearFilaMateria = (
@@ -336,6 +350,12 @@ const crearFilaMateria = (
       ? formatearNotaFinalCualitativa(value)
       : formatearNota(value);
     aplicarEstiloNotaBaja(cell, value);
+    if (period !== 'Final') {
+      cell.dataset.boletaGradeSubject = subjectId;
+      cell.dataset.boletaGradePeriod = period;
+      const savedGrade = normalizarNota(estudiante?.grades?.[subjectId]?.[period]);
+      cell.dataset.boletaGradeValue = savedGrade === null ? '' : String(savedGrade);
+    }
   });
   const inasistencias = inasistenciasPorMateria[subjectId];
   const totalInasistencias = ['1er', '2do', '3er'].reduce((total, period) => ({
@@ -357,6 +377,7 @@ const crearFilaMateria = (
       subjectId,
       periodoPorcentaje,
       calculado,
+      period,
     );
   });
   agregarCeldaPorcentajeAsistencia(
@@ -482,6 +503,153 @@ const renderizarBoletaEstudiante = (estudiante) => {
   const materiasGrafico = [...new Set([...materias, ...participacion])]
     .map((id) => [id, window.REPORT_SUBJECT_DISPLAY[id]?.code || id]);
   renderizarGraficos(materiasGrafico, estudiante, estudiante, estudiante);
+};
+
+const setBoletaEditorStatus = (message, isError = false) => {
+  const status = document.getElementById('boletaEditorStatus');
+  if (!status) return;
+  status.textContent = message;
+  status.style.color = isError ? '#b91c1c' : '#334155';
+};
+
+const setBoletaEditMode = (enabled) => {
+  if (!modoVistaAdministrativaBoleta || !obtenerUsuarioAutorizadoParaVistaAdministrativaBoleta()) return;
+  boletaEdicionActiva = enabled;
+  if (!enabled) {
+    renderizarBoletaEstudiante(datosEstudianteActual);
+    document.getElementById('btnEditarBoleta').hidden = false;
+    document.getElementById('btnGuardarEdicionBoleta').hidden = true;
+    document.getElementById('btnCancelarEdicionBoleta').hidden = true;
+    document.getElementById('btnDescargarBoleta').disabled = false;
+    setBoletaEditorStatus('');
+    return;
+  }
+
+  document.querySelectorAll('[data-boleta-grade-subject], [data-boleta-attendance-subject]').forEach((cell) => {
+    const isGrade = Boolean(cell.dataset.boletaGradeSubject);
+    const input = document.createElement('input');
+    input.className = 'boleta-edit-input';
+    input.type = 'number';
+    input.min = isGrade ? '1' : '0';
+    input.max = isGrade ? '20' : '100';
+    input.step = isGrade ? '0.01' : '0.1';
+    input.setAttribute('aria-label', isGrade
+      ? `Nota ${cell.dataset.boletaGradeSubject} ${cell.dataset.boletaGradePeriod}`
+      : `Inasistencia ${cell.dataset.boletaAttendanceSubject} ${cell.dataset.boletaAttendancePeriod}`);
+    input.value = isGrade ? cell.dataset.boletaGradeValue : cell.dataset.boletaAttendanceValue;
+    cell.replaceChildren(input);
+    if (!isGrade) {
+      input.addEventListener('input', () => {
+        if (!noHanIniciadoLapsosPosteriores()
+          || !['1er', 'total'].includes(cell.dataset.boletaAttendancePeriod)) return;
+        const pairedPeriod = cell.dataset.boletaAttendancePeriod === '1er' ? 'total' : '1er';
+        const pairedCell = Array.from(cell.parentElement.cells).find((candidate) => (
+          candidate.dataset.boletaAttendanceSubject === cell.dataset.boletaAttendanceSubject
+          && candidate.dataset.boletaAttendancePeriod === pairedPeriod
+        ));
+        const pairedInput = pairedCell?.querySelector('input');
+        if (pairedInput) pairedInput.value = input.value;
+      });
+    }
+  });
+
+  document.getElementById('btnEditarBoleta').hidden = enabled;
+  document.getElementById('btnGuardarEdicionBoleta').hidden = !enabled;
+  document.getElementById('btnCancelarEdicionBoleta').hidden = !enabled;
+  document.getElementById('btnDescargarBoleta').disabled = enabled;
+  if (!enabled) setBoletaEditorStatus('');
+};
+
+window.activarEdicionBoleta = () => {
+  if (!modoVistaAdministrativaBoleta || !datosEstudianteActual) return;
+  setBoletaEditorStatus('');
+  setBoletaEditMode(true);
+};
+
+window.cancelarEdicionBoleta = () => {
+  if (!boletaEdicionActiva) return;
+  setBoletaEditMode(false);
+};
+
+window.guardarEdicionBoleta = async () => {
+  if (!boletaEdicionActiva || !datosEstudianteActual?.id) return;
+
+  const gradeInputs = Array.from(document.querySelectorAll('[data-boleta-grade-subject] input'));
+  const attendanceInputs = Array.from(document.querySelectorAll('[data-boleta-attendance-subject] input'));
+  const grades = JSON.parse(JSON.stringify(datosEstudianteActual.grades || {}));
+  const overrides = JSON.parse(JSON.stringify(obtenerPorcentajesAsistenciaOverride(datosEstudianteActual)));
+  const validationError = (inputs, min, max, label) => inputs.find((input) => {
+    if (input.validity.badInput) {
+      setBoletaEditorStatus(`Ingresa un valor numérico válido para ${label.toLowerCase()}.`, true);
+      input.focus();
+      return true;
+    }
+    if (!input.value.trim()) return false;
+    const value = Number(input.value);
+    if (Number.isFinite(value) && value >= min && value <= max) return false;
+    setBoletaEditorStatus(`${label} debe estar entre ${min} y ${max}.`, true);
+    input.focus();
+    return true;
+  });
+
+  if (validationError(gradeInputs, 1, 20, 'La nota')) return;
+  if (validationError(attendanceInputs, 0, 100, 'El porcentaje de inasistencia')) return;
+
+  gradeInputs.forEach((input) => {
+    const cell = input.closest('[data-boleta-grade-subject]');
+    const subjectId = cell.dataset.boletaGradeSubject;
+    const period = cell.dataset.boletaGradePeriod;
+    grades[subjectId] = grades[subjectId] || {};
+    grades[subjectId][period] = input.value.trim() ? Number(input.value) : null;
+  });
+  attendanceInputs.forEach((input) => {
+    const cell = input.closest('[data-boleta-attendance-subject]');
+    const subjectId = cell.dataset.boletaAttendanceSubject;
+    const period = cell.dataset.boletaAttendancePeriod;
+    overrides[subjectId] = overrides[subjectId] || {};
+    if (input.value.trim()) {
+      overrides[subjectId][period] = Number(input.value);
+    } else {
+      delete overrides[subjectId][period];
+      if (!Object.keys(overrides[subjectId]).length) delete overrides[subjectId];
+    }
+  });
+  if (noHanIniciadoLapsosPosteriores()) {
+    Object.keys(overrides).forEach((subjectId) => {
+      const firstPeriod = overrides[subjectId]?.['1er'];
+      const total = overrides[subjectId]?.total;
+      if (firstPeriod !== undefined) overrides[subjectId].total = firstPeriod;
+      else if (total !== undefined) overrides[subjectId]['1er'] = total;
+    });
+  }
+
+  const saveButton = document.getElementById('btnGuardarEdicionBoleta');
+  saveButton.disabled = true;
+  setBoletaEditorStatus('Guardando cambios...');
+  try {
+    const activeUser = JSON.parse(sessionStorage.getItem('activeUser') || 'null');
+    const response = await window.apiFetch(API_STUDENTS, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: datosEstudianteActual.id,
+        grades,
+        attendancePercentageOverrides: overrides,
+        reportCardEdit: true,
+        actorName: activeUser?.name || activeUser?.username || '',
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || `Error ${response.status} al guardar la boleta.`);
+    datosEstudianteActual = { ...datosEstudianteActual, ...result };
+    setBoletaEditMode(false);
+    setBoletaEditorStatus('Cambios guardados.');
+  } catch (error) {
+    console.error('No se pudo guardar la boleta:', error);
+    setBoletaEditorStatus(error.message || 'No se pudieron guardar los cambios.', true);
+  } finally {
+    saveButton.disabled = false;
+  }
 };
 
 const renderizarGraficos = (materias, datosPrimerLapso, datosSegundoLapso, datosTercerLapso) => {
@@ -952,7 +1120,9 @@ const mostrarDocumento = (documento) => {
   const mostrarBoleta = documento === 'boleta' && puedeVerBoleta;
   const mostrarMaterial = documento === 'material';
   const mostrarRecibo = !mostrarBoleta && !mostrarMaterial;
+  if (!mostrarBoleta && boletaEdicionActiva) setBoletaEditMode(false);
   const boletaPanel = document.getElementById('boletaPanel');
+  const boletaEditorToolbar = document.getElementById('boletaEditorToolbar');
   const reciboPanel = document.getElementById('reciboPanel');
   const materialPanel = document.getElementById('materialPanel');
   const tabBoleta = document.getElementById('tabBoleta');
@@ -961,6 +1131,11 @@ const mostrarDocumento = (documento) => {
   const boletaBloqueada = document.getElementById('boletaBloqueada');
 
   if (boletaPanel) boletaPanel.classList.toggle('hidden', !mostrarBoleta);
+  if (boletaEditorToolbar) {
+    boletaEditorToolbar.hidden = !(mostrarBoleta
+      && modoVistaAdministrativaBoleta
+      && obtenerUsuarioAutorizadoParaVistaAdministrativaBoleta());
+  }
   if (reciboPanel) reciboPanel.classList.toggle('hidden', !mostrarRecibo);
   if (materialPanel) materialPanel.classList.toggle('hidden', !mostrarMaterial);
   if (tabBoleta) {
@@ -1075,6 +1250,8 @@ const renderizarReciboEstudiante = async () => {
 window.cerrarSesion = () => {
   datosEstudianteActual = null;
   boletaAutorizadaActual = false;
+  boletaEdicionActiva = false;
+  modoVistaAdministrativaBoleta = false;
   const mainView = document.getElementById('mainView');
   const landingView = document.getElementById('landingView');
   const loginForm = document.getElementById('loginEstudianteForm');

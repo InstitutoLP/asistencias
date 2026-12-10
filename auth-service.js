@@ -106,6 +106,20 @@ const canEditAttendancePercentages = (profile) => Boolean(
   })(),
 );
 
+const canEditAdminReportCards = (profile) => {
+  const identity = `${profile?.display_name || ''} ${profile?.login_username || ''}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return Boolean(
+    profile?.is_admin
+    || profile?.can_manage_report_cards
+    || identity.includes('nestor')
+    || identity.includes('andy')
+    || String(profile?.login_username || '').trim().toLowerCase() === 'sistemas123'
+  );
+};
+
 const sendError = (res, status, message) => res.status(status).json({ error: message });
 
 const handleLogin = async (req, res) => {
@@ -286,4 +300,5 @@ module.exports = {
   requireTeacherSession,
   toClientProfile,
   canEditAttendancePercentages,
+  canEditAdminReportCards,
 };

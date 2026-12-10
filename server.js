@@ -14,6 +14,7 @@ const {
   handleRefresh,
   requireTeacherSession,
   canEditAttendancePercentages,
+  canEditAdminReportCards,
 } = require('./auth-service');
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -736,7 +737,11 @@ app.patch('/api/students', async (req, res) => {
     return res.status(400).json({ error: 'Las materias pendientes o sus notas M1, M2, M3 y M4 no son válidas.' });
   }
   const hasPercentageOverrides = Object.prototype.hasOwnProperty.call(req.body || {}, 'attendancePercentageOverrides');
-  if (hasPercentageOverrides && !canEditAttendancePercentages(req.authProfile)) {
+  const isAdminReportCardEdit = req.body?.reportCardEdit === true;
+  if (isAdminReportCardEdit && !canEditAdminReportCards(req.authProfile)) {
+    return res.status(403).json({ error: 'No tienes permiso para editar esta boleta.' });
+  }
+  if (hasPercentageOverrides && !isAdminReportCardEdit && !canEditAttendancePercentages(req.authProfile)) {
     return res.status(403).json({ error: 'No tienes permiso para editar los porcentajes de asistencia.' });
   }
   const normalizedPercentageOverrides = hasPercentageOverrides
@@ -754,7 +759,7 @@ app.patch('/api/students', async (req, res) => {
     } else {
       previousStudent = loadAttendanceData().students[id] || null;
     }
-    if (hasPercentageOverrides
+    if (hasPercentageOverrides && !isAdminReportCardEdit
       && String(previousStudent?.cedula || '').replace(/\D/g, '') !== '36704008') {
       return res.status(403).json({ error: 'La edición manual solo está habilitada para la estudiante autorizada.' });
     }

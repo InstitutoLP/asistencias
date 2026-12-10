@@ -239,6 +239,36 @@
     .boletin-paper * {
       color: #000000 !important;
     }
+    .boleta-editor-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      max-width: 800px;
+      margin: 0 auto 12px;
+    }
+    .boleta-editor-toolbar[hidden],
+    .boleta-editor-toolbar [hidden] {
+      display: none !important;
+    }
+    .boleta-editor-status {
+      width: 100%;
+      min-height: 1.2em;
+      color: #334155;
+      text-align: center;
+    }
+    .boleta-edit-input {
+      box-sizing: border-box;
+      width: 100%;
+      min-width: 42px;
+      padding: 3px;
+      border: 1px solid #64748b;
+      border-radius: 3px;
+      color: #111827;
+      font: inherit;
+      text-align: center;
+    }
 
     /* ENCABEZADO CON LOGOS */
     .header-table {
@@ -794,6 +824,12 @@
     <div id="boletaPanel" class="document-panel">
       <div id="boletaBloqueada" class="form-error" style="display: none; margin-bottom: 15px; color: #ffffff;">
         ⚠️ Su boleta de calificaciones no ha sido autorizada por la institución.
+      </div>
+      <div id="boletaEditorToolbar" class="boleta-editor-toolbar" hidden>
+        <button id="btnEditarBoleta" class="primary" type="button" onclick="activarEdicionBoleta()">Editar boleta</button>
+        <button id="btnGuardarEdicionBoleta" class="primary" type="button" onclick="guardarEdicionBoleta()" hidden>Guardar cambios</button>
+        <button id="btnCancelarEdicionBoleta" type="button" onclick="cancelarEdicionBoleta()" hidden>Cancelar</button>
+        <span id="boletaEditorStatus" class="boleta-editor-status" role="status" aria-live="polite"></span>
       </div>
       <div class="boletin-paper">
       
