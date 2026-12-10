@@ -80,7 +80,19 @@ const normalizarNota = (valor) => {
   return Number.isFinite(nota) ? nota : null;
 };
 
-const extraerValorColumna = (estudiante, subjectId, lapso) => {
+const formatearNotaFinalCualitativa = (valor) => {
+  const nota = normalizarNota(valor);
+  if (nota === null) return '-';
+  const notaRedondeada = Math.round(nota);
+  if (notaRedondeada >= 18 && notaRedondeada <= 20) return 'A';
+  if (notaRedondeada >= 16 && notaRedondeada <= 17) return 'B';
+  if (notaRedondeada >= 13 && notaRedondeada <= 15) return 'C';
+  if (notaRedondeada >= 10 && notaRedondeada <= 12) return 'D';
+  if (notaRedondeada >= 1 && notaRedondeada <= 9) return 'E';
+  return '-';
+};
+
+const extraerValorColumnaBase = (estudiante, subjectId, lapso) => {
   const grades = estudiante?.grades?.[subjectId];
   if (lapso === 'Final') {
     const definitiva = window.calculateDefinitiveGrade(grades);
@@ -93,6 +105,34 @@ const extraerValorColumna = (estudiante, subjectId, lapso) => {
   }
 
   return '-';
+};
+
+const tieneNotasPorLapso = (grades) => ['1er', '2do', '3er'].some((period) => (
+  normalizarNota(grades?.[period]) !== null
+));
+
+const obtenerNotaFrancesCombinada = (estudiante, period) => {
+  const notaFrances = normalizarNota(extraerValorColumnaBase(estudiante, 'frances', period));
+  const notaCRP = normalizarNota(extraerValorColumnaBase(estudiante, 'crp', period));
+  if (notaFrances === null && notaCRP === null) return null;
+  return ((notaFrances ?? 1) + (notaCRP ?? 1)) / 2;
+};
+
+const extraerValorColumna = (estudiante, subjectId, lapso) => {
+  const notasCRP = estudiante?.grades?.crp;
+  if (subjectId !== 'frances' || !tieneNotasPorLapso(notasCRP)) {
+    return extraerValorColumnaBase(estudiante, subjectId, lapso);
+  }
+
+  if (lapso === 'Final') {
+    const notasCombinadas = Object.fromEntries(
+      ['1er', '2do', '3er'].map((period) => [period, obtenerNotaFrancesCombinada(estudiante, period)]),
+    );
+    return window.calculateDefinitiveGrade(notasCombinadas)?.roundedGrade ?? '-';
+  }
+
+  const notaCombinada = obtenerNotaFrancesCombinada(estudiante, lapso);
+  return notaCombinada === null ? '-' : notaCombinada;
 };
 
 const formatearNota = (valor) => {
@@ -141,6 +181,17 @@ const calcularInasistencias = (estudiante) => {
   });
   return { totals, bySubject };
 };
+
+const combinarInasistenciasFrancesCRP = (inasistenciasPorMateria) => Object.fromEntries(
+  ATTENDANCE_CALCULATIONS.lapses.map(({ id }) => {
+    const frances = inasistenciasPorMateria.frances?.[id] || { absences: 0, classes: 0 };
+    const crp = inasistenciasPorMateria.crp?.[id] || { absences: 0, classes: 0 };
+    return [id, {
+      absences: frances.absences + crp.absences,
+      classes: frances.classes + crp.classes,
+    }];
+  }),
+);
 
 const formatearPorcentajeInasistencia = ({ absences, classes }) => (
   classes ? `${Math.round((absences / classes) * 100)}%` : '-'
@@ -273,8 +324,8 @@ const crearFilaMateria = (
   ['1er', '2do', '3er', 'Final'].forEach((period) => {
     const value = extraerValorColumna(estudiante, subjectId, period);
     const cell = row.insertCell();
-    cell.textContent = subjectId === 'crp' && period === 'Final'
-      ? window.convertCRPGrade(value)
+    cell.textContent = (subjectId === 'crp' || subjectId === 'frances') && period === 'Final'
+      ? formatearNotaFinalCualitativa(value)
       : formatearNota(value);
     aplicarEstiloNotaBaja(cell, value);
   });
@@ -317,14 +368,21 @@ const crearFilaMateria = (
 
 const renderizarBoletaEstudiante = (estudiante) => {
   const year = Number(estudiante?.year);
-  const materias = window.REPORT_SUBJECT_IDS_BY_YEAR[year] || [];
-  const participacion = window.REPORT_PARTICIPATION_IDS_BY_YEAR[year] || [];
+  const materiasOriginales = window.REPORT_SUBJECT_IDS_BY_YEAR[year] || [];
+  const participacionOriginal = window.REPORT_PARTICIPATION_IDS_BY_YEAR[year] || [];
+  const materiasCombinadas = new Set(['crp', 'frances']);
+  const mostrarFrances = [...materiasOriginales, ...participacionOriginal]
+    .some((subjectId) => materiasCombinadas.has(subjectId));
+  const materias = materiasOriginales.filter((subjectId) => !materiasCombinadas.has(subjectId));
+  const participacion = participacionOriginal.filter((subjectId) => !materiasCombinadas.has(subjectId));
+  if (mostrarFrances) participacion.push('frances');
   const materiasPromedioInasistencia = [...new Set([...materias, ...participacion])];
   const cuerpo = document.getElementById('tablaNotasBody');
   const pieTabla = document.getElementById('tablaNotasFooter');
   const filaPromedio = pieTabla?.querySelector('.row-promedio');
-  const materiasPlan = materias.map((id) => ({ id }));
+  const materiasPlan = materiasOriginales.map((id) => ({ id }));
   const inasistencias = calcularInasistencias(estudiante);
+  inasistencias.bySubject.frances = combinarInasistenciasFrancesCRP(inasistencias.bySubject);
   const pendingSubjects = Array.isArray(estudiante?.pendingSubjects) ? estudiante.pendingSubjects : [];
   const matterPendingSubjects = Array.isArray(estudiante?.matterPendingSubjects)
     ? estudiante.matterPendingSubjects
