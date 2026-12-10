@@ -1118,12 +1118,11 @@ cargarEstudianteDesdeUrl();
 const mostrarDashboard = () => {
   const nombre = datosEstudianteActual?.Nombre || '';
   const cedulaKey = obtenerClaveEstudiante(datosEstudianteActual, 'cedula');
-  const cedula = datosEstudianteActual?.[cedulaKey] || '';
-  const cedulaNumero = String(cedula).trim().replace(/^V-?\s*/i, '');
+  const cedula = String(datosEstudianteActual?.[cedulaKey] || '').trim().replace(/^V-?\s*/i, '');
   const nombreBoleta = document.getElementById('nombreCompletoDisplay');
   const cedulaBoleta = document.getElementById('cedulaDisplay');
   if (nombreBoleta) nombreBoleta.textContent = nombre;
-  if (cedulaBoleta) cedulaBoleta.textContent = cedulaNumero ? `V-${cedulaNumero}` : '';
+  if (cedulaBoleta) cedulaBoleta.textContent = cedula ? `V-${cedula}` : '';
   renderizarBoletaEstudiante(datosEstudianteActual);
   document.getElementById('nombreAlumnoDisplay').textContent = nombre;
   document.getElementById('portalLoading').classList.add('hidden');
