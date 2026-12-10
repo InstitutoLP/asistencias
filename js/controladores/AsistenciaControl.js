@@ -114,7 +114,11 @@ const canViewAdminStudentBoletas = () => {
 };
 const canUseStudentBoletasModule = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
-  return Boolean(currentUser && name.includes('andy') && !name.includes('nestor'));
+  const username = String(currentUser?.username || '').trim().toLowerCase();
+  return Boolean(currentUser && (
+    (name.includes('andy') && !name.includes('nestor'))
+    || username === 'sistema123'
+  ));
 };
 const canLoadStudentGrades = () => {
   const name = normalizePersonName(`${currentUser?.name || ''} ${currentUser?.username || ''}`);
