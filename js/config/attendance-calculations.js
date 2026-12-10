@@ -1,4 +1,5 @@
 (() => {
+  const hoursPerClass = 2;
   const lapses = [
     { id: '1er', start: '2026-10-05', end: '2026-12-31' },
     { id: '2do', start: '2027-01-11', end: '2027-04-16' },
@@ -21,21 +22,42 @@
 
   const calculate = (student, { startDate = '', endDate = '', subjectId = 'general' } = {}) => {
     const bySubject = {};
-    const result = { attendances: 0, absences: 0, total: 0, bySubject };
+    const result = {
+      attendances: 0,
+      absences: 0,
+      total: 0,
+      attendanceHours: 0,
+      absenceHours: 0,
+      totalHours: 0,
+      bySubject,
+    };
     const addRecord = (subject, status) => {
       if (subjectId !== 'general' && subject !== subjectId) return;
       if (status !== 'asistente' && status !== 'inasistente') return;
-      bySubject[subject] = bySubject[subject] || { attendances: 0, absences: 0, total: 0 };
+      bySubject[subject] = bySubject[subject] || {
+        attendances: 0,
+        absences: 0,
+        total: 0,
+        attendanceHours: 0,
+        absenceHours: 0,
+        totalHours: 0,
+      };
       const subjectResult = bySubject[subject];
       if (status === 'asistente') {
         result.attendances += 1;
+        result.attendanceHours += hoursPerClass;
         subjectResult.attendances += 1;
+        subjectResult.attendanceHours += hoursPerClass;
       } else {
         result.absences += 1;
+        result.absenceHours += hoursPerClass;
         subjectResult.absences += 1;
+        subjectResult.absenceHours += hoursPerClass;
       }
       result.total += 1;
       subjectResult.total += 1;
+      result.totalHours += hoursPerClass;
+      subjectResult.totalHours += hoursPerClass;
     };
 
     const records = normalizeRecords(student);
@@ -73,6 +95,7 @@
   };
 
   window.ATTENDANCE_CALCULATIONS = Object.freeze({
+    hoursPerClass,
     lapses: Object.freeze(lapses.map((lapse) => Object.freeze(lapse))),
     normalizeRecords,
     calculate,

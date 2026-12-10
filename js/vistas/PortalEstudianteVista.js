@@ -173,10 +173,21 @@ const calcularInasistencias = (estudiante) => {
   const bySubject = {};
   ATTENDANCE_CALCULATIONS.lapses.forEach(({ id, start, end }) => {
     const lapso = ATTENDANCE_CALCULATIONS.calculate(estudiante, { startDate: start, endDate: end });
-    totals[id] = { absences: lapso.absences, classes: lapso.total };
+    totals[id] = {
+      absences: lapso.absences,
+      classes: lapso.total,
+      absenceHours: lapso.absenceHours,
+      totalHours: lapso.totalHours,
+    };
     Object.entries(lapso.bySubject).forEach(([subjectId, counts]) => {
       bySubject[subjectId] = bySubject[subjectId] || {};
-      bySubject[subjectId][id] = { absences: counts.absences, classes: counts.total };
+      bySubject[subjectId][id] = {
+        absences: counts.absences,
+        classes: counts.total,
+        attendanceHours: counts.attendanceHours,
+        absenceHours: counts.absenceHours,
+        totalHours: counts.totalHours,
+      };
     });
   });
   return { totals, bySubject };
@@ -184,17 +195,24 @@ const calcularInasistencias = (estudiante) => {
 
 const combinarInasistenciasFrancesCRP = (inasistenciasPorMateria) => Object.fromEntries(
   ATTENDANCE_CALCULATIONS.lapses.map(({ id }) => {
-    const frances = inasistenciasPorMateria.frances?.[id] || { absences: 0, classes: 0 };
-    const crp = inasistenciasPorMateria.crp?.[id] || { absences: 0, classes: 0 };
+    const frances = inasistenciasPorMateria.frances?.[id] || {
+      absences: 0, classes: 0, attendanceHours: 0, absenceHours: 0, totalHours: 0,
+    };
+    const crp = inasistenciasPorMateria.crp?.[id] || {
+      absences: 0, classes: 0, attendanceHours: 0, absenceHours: 0, totalHours: 0,
+    };
     return [id, {
       absences: frances.absences + crp.absences,
       classes: frances.classes + crp.classes,
+      attendanceHours: frances.attendanceHours + crp.attendanceHours,
+      absenceHours: frances.absenceHours + crp.absenceHours,
+      totalHours: frances.totalHours + crp.totalHours,
     }];
   }),
 );
 
-const formatearPorcentajeInasistencia = ({ absences, classes }) => (
-  classes ? `${Math.round((absences / classes) * 100)}%` : '-'
+const formatearPorcentajeInasistencia = ({ absenceHours, totalHours }) => (
+  totalHours ? `${Math.round((absenceHours / totalHours) * 100)}%` : '-'
 );
 
 const noHanIniciadoLapsosPosteriores = () => {
@@ -220,14 +238,14 @@ const formatearPromedioPorcentajeInasistencia = (estudiante, inasistencias, mate
     const registros = inasistencias.bySubject[subjectId] || {};
     const conteo = periodoCalculado === 'total'
       ? Object.values(registros).reduce((sum, lapso) => ({
-        absences: sum.absences + lapso.absences,
-        classes: sum.classes + lapso.classes,
-      }), { absences: 0, classes: 0 })
-      : registros[periodo] || { absences: 0, classes: 0 };
+        absenceHours: sum.absenceHours + lapso.absenceHours,
+        totalHours: sum.totalHours + lapso.totalHours,
+      }), { absenceHours: 0, totalHours: 0 })
+      : registros[periodo] || { absenceHours: 0, totalHours: 0 };
 
-    if (!conteo.classes) return total;
+    if (!conteo.totalHours) return total;
     tienePorcentajes = true;
-    return total + Number(((conteo.absences / conteo.classes) * 100).toFixed(1));
+    return total + Number(((conteo.absenceHours / conteo.totalHours) * 100).toFixed(1));
   }, 0);
 
   if (!tienePorcentajes) return '-';
@@ -319,9 +337,9 @@ const crearFilaMateria = (
   });
   const inasistencias = inasistenciasPorMateria[subjectId];
   const totalInasistencias = ['1er', '2do', '3er'].reduce((total, period) => ({
-    absences: total.absences + (inasistencias?.[period]?.absences || 0),
-    classes: total.classes + (inasistencias?.[period]?.classes || 0),
-  }), { absences: 0, classes: 0 });
+    absenceHours: total.absenceHours + (inasistencias?.[period]?.absenceHours || 0),
+    totalHours: total.totalHours + (inasistencias?.[period]?.totalHours || 0),
+  }), { absenceHours: 0, totalHours: 0 });
   const puedeUsarTotalEnPrimerLapso = noHanIniciadoLapsosPosteriores();
   ['1er', '2do', '3er'].forEach((period) => {
     const periodoPorcentaje = period === '1er' && puedeUsarTotalEnPrimerLapso
@@ -329,7 +347,7 @@ const crearFilaMateria = (
       : period;
     const conteo = periodoPorcentaje === 'total'
       ? totalInasistencias
-      : inasistencias?.[period] || { absences: 0, classes: 0 };
+      : inasistencias?.[period] || { absenceHours: 0, totalHours: 0 };
     const calculado = formatearPorcentajeInasistencia(conteo);
     agregarCeldaPorcentajeAsistencia(
       row,
