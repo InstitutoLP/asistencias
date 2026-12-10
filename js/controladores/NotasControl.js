@@ -320,8 +320,7 @@ const getLapsoGrade = (student, period) => {
 };
 
 const getDefinitiveGrade = (student) => {
-  const lapsoGrades = LAPSO_PERIODS.map((period) => getLapsoGrade(student, period));
-  if (lapsoGrades.some((grade) => grade === null)) return null;
+  const lapsoGrades = LAPSO_PERIODS.map((period) => getLapsoGrade(student, period) ?? 1);
   const exactGrade = Number((lapsoGrades.reduce((sum, grade) => sum + grade, 0) / LAPSO_PERIODS.length).toFixed(2));
   return { exactGrade, roundedGrade: Math.round(exactGrade) };
 };
@@ -1235,7 +1234,7 @@ const updatePeriodView = () => {
   saveButton.closest('.actions').hidden = isFinal;
   addActivityButton.hidden = isFinal || !canManageActivities();
   document.getElementById('periodInstructions').textContent = isFinal
-    ? 'En el período Final se muestran las notas redondeadas de cada lapso. La definitiva de la materia es el promedio de las tres notas y se redondea al entero más cercano. Se calcula cuando están registradas las notas de los tres lapsos.'
+    ? 'En el período Final se muestran las notas redondeadas de cada lapso. La definitiva es el promedio de las tres notas, redondeado al entero más cercano; cada lapso sin nota se considera como 01 solo para el cálculo y permanece mostrado como "-".'
     : 'Selecciona el curso, la materia y el período. En cada actividad registra la nota de 1 a 20 y, en el cuadro blanco contiguo, el aporte en puntos (hasta el máximo indicado por su porcentaje). La nota del lapso suma esos aportes sobre 20.';
 };
 
