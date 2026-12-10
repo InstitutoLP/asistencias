@@ -392,7 +392,11 @@ const renderizarBoletaEstudiante = (estudiante) => {
   const cuerpo = document.getElementById('tablaNotasBody');
   const pieTabla = document.getElementById('tablaNotasFooter');
   const filaPromedio = pieTabla?.querySelector('.row-promedio');
-  const materiasPlan = materiasOriginales.map((id) => ({ id }));
+  const materiasPlan = [...new Set([
+    ...materiasOriginales,
+    'orientacion-convivencia',
+    'frances',
+  ])].map((id) => ({ id }));
   const inasistencias = calcularInasistencias(estudiante);
   inasistencias.bySubject.frances = combinarInasistenciasFrancesCRP(inasistencias.bySubject);
   const pendingSubjects = Array.isArray(estudiante?.pendingSubjects) ? estudiante.pendingSubjects : [];
