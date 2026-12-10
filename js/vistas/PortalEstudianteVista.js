@@ -215,7 +215,7 @@ const calcularInasistencias = (estudiante) => {
 };
 
 const formatearPorcentajeInasistencia = ({ absences, classes }) => (
-  classes ? `${Number(((absences / classes) * 100).toFixed(1))}%` : '-'
+  classes ? `${Math.round((absences / classes) * 100)}%` : '-'
 );
 
 const formatearPromedioPorcentajeInasistencia = (estudiante, inasistencias, materias, periodo) => {
@@ -243,7 +243,7 @@ const formatearPromedioPorcentajeInasistencia = (estudiante, inasistencias, mate
   }, 0);
 
   if (!tienePorcentajes) return '-';
-  return `${(sumaPorcentajes / materias.length).toFixed(2)}%`;
+  return `${Math.round(sumaPorcentajes / materias.length)}%`;
 };
 
 const obtenerPorcentajesAsistenciaOverride = (estudiante) => (
@@ -257,7 +257,7 @@ const obtenerPorcentajeAsistenciaOverride = (estudiante, subjectId, period) => {
   return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
 };
 
-const formatearPorcentajeManual = (value) => `${Number(value.toFixed(1))}%`;
+const formatearPorcentajeManual = (value) => `${Math.round(value)}%`;
 
 const obtenerRegistrosAsistenciaPorPeriodo = (estudiante, subjectId, period) => {
   const lapso = ATTENDANCE_CALCULATIONS.lapses.find((entry) => entry.id === period);
