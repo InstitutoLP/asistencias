@@ -1318,6 +1318,22 @@ const saveGrades = async () => {
     return;
   }
 
+  const activitiesChanged = JSON.stringify(activities) !== JSON.stringify(originalActivities);
+  const studentsToSave = activitiesChanged
+    ? students
+    : students.filter((student) => {
+      const studentId = String(student.id);
+      return JSON.stringify(draftScores[studentId] || {}) !== JSON.stringify(originalScores[studentId] || {})
+        || JSON.stringify(draftEarnedPoints[studentId] || {}) !== JSON.stringify(originalEarnedPoints[studentId] || {})
+        || JSON.stringify(manualEarnedPoints[studentId] || {}) !== JSON.stringify(originalManualEarnedPoints[studentId] || {})
+        || JSON.stringify(draftManualLapsoGrades[studentId] ?? '')
+          !== JSON.stringify(originalManualLapsoGrades[studentId] ?? '');
+    });
+  if (!studentsToSave.length) {
+    setStatus('No hay cambios pendientes para guardar.');
+    return;
+  }
+
   saveButton.disabled = true;
   addActivityButton.disabled = true;
   activityList.querySelectorAll('input, button').forEach((control) => {
@@ -1341,7 +1357,7 @@ const saveGrades = async () => {
   let savedCount = 0;
   let recoveryAddedCount = 0;
   const errors = [];
-  for (const student of students) {
+  for (const student of studentsToSave) {
     const grades = copyJson(student.grades || {});
     const subjectGrades = { ...(grades[subject.id] || {}) };
     const savedAssessments = { ...(subjectGrades.assessments || {}) };
