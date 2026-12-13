@@ -1672,6 +1672,28 @@ const initialize = async () => {
     renderStudents();
     activityList.querySelector(`[data-activity-id="${activity.id}"] .activity-name-input`).focus();
   });
+  studentsBody.addEventListener('keydown', (event) => {
+    const input = event.target;
+    if (
+      !(input instanceof HTMLInputElement)
+      || !input.matches('.grade-input, .earned-points-input, .manual-lapso-grade-input')
+      || !['ArrowUp', 'ArrowDown'].includes(event.key)
+    ) return;
+
+    event.preventDefault();
+    const row = input.closest('tr[data-student-id]');
+    let targetRow = event.key === 'ArrowUp' ? row?.previousElementSibling : row?.nextElementSibling;
+    while (targetRow && (!targetRow.matches('tr[data-student-id]') || targetRow.hidden)) {
+      targetRow = event.key === 'ArrowUp' ? targetRow.previousElementSibling : targetRow.nextElementSibling;
+    }
+    if (!targetRow) return;
+
+    const inputClass = ['grade-input', 'earned-points-input', 'manual-lapso-grade-input']
+      .find((className) => input.classList.contains(className));
+    const targetInput = Array.from(targetRow.querySelectorAll(`.${inputClass}`))
+      .find((candidate) => candidate.dataset.activityId === input.dataset.activityId);
+    targetInput?.focus();
+  });
   studentsBody.addEventListener('input', (event) => {
     if (event.target.matches('.manual-lapso-grade-input')) {
       draftManualLapsoGrades[event.target.dataset.studentId] = event.target.value;
