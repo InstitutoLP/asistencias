@@ -111,6 +111,18 @@
     td:last-child, th:last-child { width: 190px; text-align: center; }
     .student-name { font-weight: 700; }
     .grade-input, .manual-lapso-grade-input, .earned-points-input { max-width: 110px; text-align: center; font-weight: 700; }
+    .grade-input, .manual-lapso-grade-input, .earned-points-input, .pending-review-input, .pending-matter-grade-input {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+    .grade-input::-webkit-inner-spin-button, .grade-input::-webkit-outer-spin-button,
+    .manual-lapso-grade-input::-webkit-inner-spin-button, .manual-lapso-grade-input::-webkit-outer-spin-button,
+    .earned-points-input::-webkit-inner-spin-button, .earned-points-input::-webkit-outer-spin-button,
+    .pending-review-input::-webkit-inner-spin-button, .pending-review-input::-webkit-outer-spin-button,
+    .pending-matter-grade-input::-webkit-inner-spin-button, .pending-matter-grade-input::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
     .grades-table .grade-input, .grades-table .manual-lapso-grade-input, .grades-table .earned-points-input {
       width: 100%;
       max-width: none;
