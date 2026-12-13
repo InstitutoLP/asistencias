@@ -86,8 +86,8 @@
     const roundedGrade = Math.round(grade);
     if (roundedGrade >= 19 && roundedGrade <= 20) return 'A';
     if (roundedGrade >= 16 && roundedGrade <= 18) return 'B';
-    if (roundedGrade >= 12 && roundedGrade <= 15) return 'C';
-    if (roundedGrade >= 10 && roundedGrade <= 11) return 'D';
+    if (roundedGrade >= 13 && roundedGrade <= 14) return 'C';
+    if (roundedGrade >= 10 && roundedGrade <= 12) return 'D';
     if (roundedGrade >= 1 && roundedGrade <= 9) return 'E';
     return '-';
   };
