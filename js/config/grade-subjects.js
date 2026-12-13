@@ -43,17 +43,17 @@
 
   const reportSubjectIdsByYear = {
     1: ['castellano', 'ingles', 'matematicas', 'educacion-fisica', 'arte-patrimonio', 'ciencias-naturales', 'ghc', 'orientacion-convivencia'],
-    2: ['castellano', 'ingles', 'matematicas', 'educacion-fisica', 'arte-patrimonio', 'ciencias-naturales', 'ghc', 'orientacion-convivencia', 'frances'],
+    2: ['castellano', 'ingles', 'matematicas', 'educacion-fisica', 'arte-patrimonio', 'ciencias-naturales', 'ghc', 'orientacion-convivencia'],
     3: ['castellano', 'ingles', 'matematica', 'educacion-fisica', 'fisica', 'quimica', 'biologia', 'ghc', 'orientacion-convivencia', 'frances'],
-    4: ['castellano', 'ingles', 'matematica', 'educacion-fisica', 'fisica', 'quimica', 'biologia', 'ghc', 'formacion-soberania', 'orientacion-convivencia', 'frances'],
-    5: ['castellano', 'ingles', 'matematica', 'educacion-fisica', 'fisica', 'quimica', 'biologia', 'ciencias-tierra', 'ghc', 'frances', 'formacion-soberania', 'orientacion-convivencia'],
+    4: ['castellano', 'ingles', 'matematica', 'educacion-fisica', 'fisica', 'quimica', 'biologia', 'ghc', 'formacion-soberania', 'orientacion-convivencia'],
+    5: ['castellano', 'ingles', 'matematica', 'educacion-fisica', 'fisica', 'quimica', 'biologia', 'ciencias-tierra', 'ghc', 'formacion-soberania', 'orientacion-convivencia'],
   };
   const participationSubjectIdsByYear = {
     1: ['frances'],
-    2: [],
+    2: ['frances'],
     3: ['crp'],
-    4: [],
-    5: [],
+    4: ['frances'],
+    5: ['frances'],
   };
   const reportSubjectDisplay = {
     castellano: { label: 'CASTELLANO', code: 'CA' },
