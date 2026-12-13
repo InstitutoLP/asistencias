@@ -1,6 +1,10 @@
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/rest\/v1\/?$/, '').replace(/\/$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_KEY;
-const { authenticateRequest, canEditAttendancePercentages } = require('../auth-service');
+const {
+  authenticateRequest,
+  canEditAttendancePercentages,
+  canEditAdminReportCards,
+} = require('../auth-service');
 const academicMaterialsHandler = require('../academic-material-service');
 
 const sanitizeText = (val, maxLen = 150) => {
@@ -341,9 +345,13 @@ module.exports = async function handler(req, res) {
         id, name, cedula, email, phone, year, BoletaVisible, paymentStatus, paidAmount, payments, grades, attendance,
         attendanceByDate, pendingSubjects, matterPendingSubjects, attendancePercentageOverrides,
       } = body || {};
+      const isAdminReportCardEdit = body?.reportCardEdit === true;
 
       if (!id) {
         return res.status(400).json({ error: 'Falta id del estudiante.' });
+      }
+      if (isAdminReportCardEdit && !canEditAdminReportCards(req.authProfile)) {
+        return res.status(403).json({ error: 'No tienes permiso para editar esta boleta.' });
       }
       const normalizedPendingSubjects = pendingSubjects === undefined
         ? undefined
@@ -358,7 +366,7 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Las materias pendientes o sus notas M1, M2, M3 y M4 no son válidas.' });
       }
       const hasPercentageOverrides = Object.prototype.hasOwnProperty.call(body || {}, 'attendancePercentageOverrides');
-      if (hasPercentageOverrides) {
+      if (hasPercentageOverrides && !isAdminReportCardEdit) {
         if (!canEditAttendancePercentages(req.authProfile)) {
           return res.status(403).json({ error: 'No tienes permiso para editar los porcentajes de asistencia.' });
         }

@@ -317,30 +317,13 @@ const setupPasswordReveal = () => {
   const setPasswordVisible = (visible) => {
     passwordInput.type = visible ? 'text' : 'password';
     revealButton.setAttribute('aria-pressed', String(visible));
-    revealButton.setAttribute('aria-label', visible ? 'Suelta para ocultar la contraseña' : 'Mantén presionado para ver la contraseña');
+    revealButton.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    revealButton.title = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
   };
 
-  revealButton.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    event.preventDefault();
-    if (revealButton.setPointerCapture) revealButton.setPointerCapture(event.pointerId);
-    setPasswordVisible(true);
+  revealButton.addEventListener('click', () => {
+    setPasswordVisible(passwordInput.type !== 'text');
   });
-  revealButton.addEventListener('pointerup', () => setPasswordVisible(false));
-  revealButton.addEventListener('pointercancel', () => setPasswordVisible(false));
-  revealButton.addEventListener('lostpointercapture', () => setPasswordVisible(false));
-  revealButton.addEventListener('blur', () => setPasswordVisible(false));
-  revealButton.addEventListener('keydown', (event) => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    setPasswordVisible(true);
-  });
-  revealButton.addEventListener('keyup', (event) => {
-    if (event.key === ' ' || event.key === 'Enter') setPasswordVisible(false);
-  });
-  document.addEventListener('pointerup', () => setPasswordVisible(false));
-  document.addEventListener('pointercancel', () => setPasswordVisible(false));
-  window.addEventListener('blur', () => setPasswordVisible(false));
 };
 
 const miFormulario = document.getElementById('loginForm');
