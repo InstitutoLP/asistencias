@@ -32,7 +32,6 @@ const SUBJECTS_BY_YEAR = {
     { id: 'ciencias-naturales', label: 'Ciencias Naturales' },
     { id: 'ghc', label: 'GHC' },
     { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' },
-    { id: 'crp', label: 'CRP' },
   ],
   2: [
     { id: 'matematicas', label: 'Matemáticas' },
@@ -44,7 +43,6 @@ const SUBJECTS_BY_YEAR = {
     { id: 'ciencias-naturales', label: 'Ciencias Naturales' },
     { id: 'ghc', label: 'GHC' },
     { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' },
-    { id: 'crp', label: 'CRP' },
   ],
   3: [
     { id: 'castellano', label: 'Castellano' },
@@ -71,7 +69,6 @@ const SUBJECTS_BY_YEAR = {
     { id: 'formacion-soberania', label: 'Formación para la Soberanía' },
     { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' },
     { id: 'frances', label: 'Francés' },
-    { id: 'crp', label: 'CRP' },
   ],
   5: [
     { id: 'castellano', label: 'Castellano' },
@@ -86,7 +83,6 @@ const SUBJECTS_BY_YEAR = {
     { id: 'frances', label: 'Francés' },
     { id: 'formacion-soberania', label: 'Formación para la Soberanía' },
     { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' },
-    { id: 'crp', label: 'CRP' },
   ],
 };
 

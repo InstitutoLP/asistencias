@@ -121,7 +121,11 @@ const obtenerNotaFrancesCombinada = (estudiante, period) => {
 
 const extraerValorColumna = (estudiante, subjectId, lapso) => {
   const notasCRP = estudiante?.grades?.crp;
-  if (subjectId !== 'frances' || !tieneNotasPorLapso(notasCRP)) {
+  if (
+    subjectId !== 'frances'
+    || Number(estudiante?.year) !== 3
+    || !tieneNotasPorLapso(notasCRP)
+  ) {
     return extraerValorColumnaBase(estudiante, subjectId, lapso);
   }
 
@@ -403,12 +407,10 @@ const renderizarBoletaEstudiante = (estudiante) => {
   const year = Number(estudiante?.year);
   const materiasOriginales = window.REPORT_SUBJECT_IDS_BY_YEAR[year] || [];
   const participacionOriginal = window.REPORT_PARTICIPATION_IDS_BY_YEAR[year] || [];
-  const materiasCombinadas = new Set(['crp', 'frances']);
-  const mostrarFrances = [...materiasOriginales, ...participacionOriginal]
-    .some((subjectId) => materiasCombinadas.has(subjectId));
+  const materiasCombinadas = year === 3 ? new Set(['crp', 'frances']) : new Set();
   const materias = materiasOriginales.filter((subjectId) => !materiasCombinadas.has(subjectId));
   const participacion = participacionOriginal.filter((subjectId) => !materiasCombinadas.has(subjectId));
-  if (mostrarFrances) participacion.push('frances');
+  if (year === 3) participacion.push('frances');
   const materiasPromedioInasistencia = [...new Set([...materias, ...participacion])];
   const cuerpo = document.getElementById('tablaNotasBody');
   const pieTabla = document.getElementById('tablaNotasFooter');
@@ -419,7 +421,9 @@ const renderizarBoletaEstudiante = (estudiante) => {
     'frances',
   ])].map((id) => ({ id }));
   const inasistencias = calcularInasistencias(estudiante);
-  inasistencias.bySubject.frances = combinarInasistenciasFrancesCRP(inasistencias.bySubject);
+  if (year === 3) {
+    inasistencias.bySubject.frances = combinarInasistenciasFrancesCRP(inasistencias.bySubject);
+  }
   const pendingSubjects = Array.isArray(estudiante?.pendingSubjects) ? estudiante.pendingSubjects : [];
   const matterPendingSubjects = Array.isArray(estudiante?.matterPendingSubjects)
     ? estudiante.matterPendingSubjects

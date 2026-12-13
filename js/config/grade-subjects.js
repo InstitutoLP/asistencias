@@ -5,14 +5,14 @@
       { id: 'ingles', label: 'Inglés' }, { id: 'frances', label: 'Francés' },
       { id: 'educacion-fisica', label: 'Educación Física' }, { id: 'arte-patrimonio', label: 'Arte y Patrimonio' },
       { id: 'ciencias-naturales', label: 'Ciencias Naturales' }, { id: 'ghc', label: 'GHC' },
-      { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'crp', label: 'CRP' },
+      { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' },
     ],
     2: [
       { id: 'matematicas', label: 'Matemáticas' }, { id: 'castellano', label: 'Castellano' },
       { id: 'ingles', label: 'Inglés' }, { id: 'frances', label: 'Francés' },
       { id: 'educacion-fisica', label: 'Educación Física' }, { id: 'arte-patrimonio', label: 'Arte y Patrimonio' },
       { id: 'ciencias-naturales', label: 'Ciencias Naturales' }, { id: 'ghc', label: 'GHC' },
-      { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'crp', label: 'CRP' },
+      { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' },
     ],
     3: [
       { id: 'castellano', label: 'Castellano' }, { id: 'ingles', label: 'Inglés' },
@@ -29,7 +29,6 @@
       { id: 'biologia', label: 'Biología' }, { id: 'ghc', label: 'GHC' },
       { id: 'formacion-soberania', label: 'Formación para la Soberanía' },
       { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'frances', label: 'Francés' },
-      { id: 'crp', label: 'CRP' },
     ],
     5: [
       { id: 'castellano', label: 'Castellano' }, { id: 'ingles', label: 'Inglés' },
@@ -38,7 +37,7 @@
       { id: 'biologia', label: 'Biología' }, { id: 'ciencias-tierra', label: 'Ciencias de la Tierra' },
       { id: 'ghc', label: 'GHC' }, { id: 'frances', label: 'Francés' },
       { id: 'formacion-soberania', label: 'Formación para la Soberanía' },
-      { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' }, { id: 'crp', label: 'CRP' },
+      { id: 'orientacion-convivencia', label: 'Orientación y Convivencia' },
     ],
   };
 
@@ -50,11 +49,11 @@
     5: ['castellano', 'ingles', 'matematica', 'educacion-fisica', 'fisica', 'quimica', 'biologia', 'ciencias-tierra', 'ghc', 'frances', 'formacion-soberania', 'orientacion-convivencia'],
   };
   const participationSubjectIdsByYear = {
-    1: ['crp', 'frances'],
-    2: ['crp', 'frances'],
+    1: ['frances'],
+    2: ['frances'],
     3: ['crp'],
-    4: ['crp'],
-    5: ['crp'],
+    4: [],
+    5: [],
   };
   const reportSubjectDisplay = {
     castellano: { label: 'CASTELLANO', code: 'CA' },
