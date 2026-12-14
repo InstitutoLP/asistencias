@@ -105,7 +105,7 @@ const formatearNotaFinalCualitativa = (valor) => {
   const notaRedondeada = Math.round(nota);
   if (notaRedondeada >= 19 && notaRedondeada <= 20) return 'A';
   if (notaRedondeada >= 16 && notaRedondeada <= 18) return 'B';
-  if (notaRedondeada >= 13 && notaRedondeada <= 14) return 'C';
+  if (notaRedondeada >= 13 && notaRedondeada <= 15) return 'C';
   if (notaRedondeada >= 10 && notaRedondeada <= 12) return 'D';
   if (notaRedondeada >= 1 && notaRedondeada <= 9) return 'E';
   return '-';
