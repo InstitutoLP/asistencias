@@ -42,6 +42,24 @@ const MATERIAS_EXCLUIDAS_DE_GRAFICAS = new Set([
 const normalizarTexto = (texto) => texto ? String(texto).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() : "";
 const normalizarCedula = (cedula) => String(cedula || '').trim().toUpperCase().replace(/\D/g, '') || String(cedula || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 const nombreCompletoMayusculas = (nombre) => String(nombre || '').trim().replace(/\s+/g, ' ').toUpperCase();
+const normalizarClaveMateria = (materia) => normalizarTexto(materia).replace(/[^a-z0-9]/g, '');
+const obtenerNotasMateria = (estudiante, subjectId) => {
+  const grades = estudiante?.grades;
+  if (!grades || typeof grades !== 'object' || Array.isArray(grades)) return undefined;
+  if (Object.prototype.hasOwnProperty.call(grades, subjectId)) return grades[subjectId];
+
+  const displayLabel = window.REPORT_SUBJECT_DISPLAY?.[subjectId]?.label;
+  const aliases = {
+    'orientacion-convivencia': ['orientacion'],
+  };
+  const acceptedKeys = new Set([
+    subjectId,
+    displayLabel,
+    ...(aliases[subjectId] || []),
+  ].filter(Boolean).map(normalizarClaveMateria));
+  const matchingKey = Object.keys(grades).find((key) => acceptedKeys.has(normalizarClaveMateria(key)));
+  return matchingKey ? grades[matchingKey] : undefined;
+};
 const normalizarMontoPago = (valor) => {
   const numero = Number(valor);
   return Number.isFinite(numero) ? numero : 0;
@@ -94,7 +112,7 @@ const formatearNotaFinalCualitativa = (valor) => {
 };
 
 const extraerValorColumnaBase = (estudiante, subjectId, lapso) => {
-  const grades = estudiante?.grades?.[subjectId];
+  const grades = obtenerNotasMateria(estudiante, subjectId);
   if (lapso === 'Final') {
     const definitiva = window.calculateDefinitiveGrade(grades);
     if (definitiva) return definitiva.roundedGrade;
@@ -120,7 +138,7 @@ const obtenerNotaFrancesCombinada = (estudiante, period) => {
 };
 
 const extraerValorColumna = (estudiante, subjectId, lapso) => {
-  const notasCRP = estudiante?.grades?.crp;
+  const notasCRP = obtenerNotasMateria(estudiante, 'crp');
   if (
     subjectId !== 'frances'
     || Number(estudiante?.year) !== 3
@@ -357,7 +375,7 @@ const crearFilaMateria = (
     if (period !== 'Final') {
       cell.dataset.boletaGradeSubject = subjectId;
       cell.dataset.boletaGradePeriod = period;
-      const savedGrade = normalizarNota(estudiante?.grades?.[subjectId]?.[period]);
+      const savedGrade = normalizarNota(obtenerNotasMateria(estudiante, subjectId)?.[period]);
       cell.dataset.boletaGradeValue = savedGrade === null ? '' : String(savedGrade);
     }
   });
